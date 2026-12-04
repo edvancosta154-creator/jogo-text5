@@ -10,6 +10,24 @@
     <meta name="theme-color" content="#0b0c10">
     <title>RPG 2D - Arena dos Campeões (Mobile)</title>
     <link rel="stylesheet" href="style.css">
+    <style>
+        /* Cores das novas classes */
+        .paladin-card  { border-color: #f9e79f; }
+        .paladin-title { color: #f9e79f; }
+        .paladin-special { border-color: rgba(249,231,159,0.5); color: #fcf3cf; }
+
+        .necro-card  { border-color: #58d68d; }
+        .necro-title { color: #58d68d; }
+        .necro-special { border-color: rgba(88,214,141,0.5); color: #d5f5e3; }
+
+        .monk-card  { border-color: #00cec9; }
+        .monk-title { color: #00cec9; }
+        .monk-special { border-color: rgba(0,206,201,0.5); color: #c8fbf9; }
+
+        .berserk-card  { border-color: #e74c3c; }
+        .berserk-title { color: #e74c3c; }
+        .berserk-special { border-color: rgba(231,76,60,0.5); color: #fadbd8; }
+    </style>
 </head>
 <body>
 
@@ -184,6 +202,75 @@
                             <span class="race-tag-perk">🛑 Interrompe Golpes</span>
                         </div>
                     </div>
+
+                    <!-- NOVAS RAÇAS -->
+                    <div class="race-card" id="race-card-anao" onclick="selectRace('anao')">
+                        <div class="race-card-header">
+                            <span class="race-card-icon">⛏️</span>
+                            <div class="race-card-title-group">
+                                <h3>Anão</h3>
+                                <span class="race-ability-name">🪨 Pele de Pedra</span>
+                            </div>
+                            <span class="race-cd-tag">⏱️ 9.0s Recarga</span>
+                        </div>
+                        <p class="race-card-desc"><strong>Forja da Montanha:</strong> Pisa o chão causando dano em área e endurece a pele, recebendo -60% de dano por 3.5s!</p>
+                        <div class="race-card-perks">
+                            <span class="race-tag-perk">🪨 -60% Dano Recebido</span>
+                            <span class="race-tag-perk">💥 Pisão em Área</span>
+                            <span class="race-tag-perk">⏱️ Duração 3.5s</span>
+                        </div>
+                    </div>
+
+                    <div class="race-card" id="race-card-orc" onclick="selectRace('orc')">
+                        <div class="race-card-header">
+                            <span class="race-card-icon">👹</span>
+                            <div class="race-card-title-group">
+                                <h3>Orc</h3>
+                                <span class="race-ability-name">💢 Fúria Selvagem</span>
+                            </div>
+                            <span class="race-cd-tag">⏱️ 10.0s Recarga</span>
+                        </div>
+                        <p class="race-card-desc"><strong>Sangue de Guerra:</strong> Entra em fúria por 5s, ganhando +40% de dano, +35% de velocidade de ataque e +20% de velocidade de movimento!</p>
+                        <div class="race-card-perks">
+                            <span class="race-tag-perk">⚔️ +40% Dano</span>
+                            <span class="race-tag-perk">⚡ +35% Vel. Ataque</span>
+                            <span class="race-tag-perk">🏃 +20% Movimento</span>
+                        </div>
+                    </div>
+
+                    <div class="race-card" id="race-card-anjo" onclick="selectRace('anjo')">
+                        <div class="race-card-header">
+                            <span class="race-card-icon">👼</span>
+                            <div class="race-card-title-group">
+                                <h3>Anjo</h3>
+                                <span class="race-ability-name">✨ Luz Divina</span>
+                            </div>
+                            <span class="race-cd-tag">⏱️ 8.5s Recarga</span>
+                        </div>
+                        <p class="race-card-desc"><strong>Bênção Celestial:</strong> Libera uma explosão sagrada que fere os inimigos próximos e cura 25% da sua vida máxima!</p>
+                        <div class="race-card-perks">
+                            <span class="race-tag-perk">💚 Cura 25% HP</span>
+                            <span class="race-tag-perk">☀️ Dano Sagrado</span>
+                            <span class="race-tag-perk">💥 Explosão em Área</span>
+                        </div>
+                    </div>
+
+                    <div class="race-card" id="race-card-morto" onclick="selectRace('morto')">
+                        <div class="race-card-header">
+                            <span class="race-card-icon">💀</span>
+                            <div class="race-card-title-group">
+                                <h3>Morto-vivo</h3>
+                                <span class="race-ability-name">🦴 Ossos Eternos</span>
+                            </div>
+                            <span class="race-cd-tag">⏱️ 11.0s Recarga</span>
+                        </div>
+                        <p class="race-card-desc"><strong>Chamado da Cripta:</strong> Ergue 3 esqueletos aliados do chão que lutam ao seu lado por 8s!</p>
+                        <div class="race-card-perks">
+                            <span class="race-tag-perk">🦴 3 Esqueletos</span>
+                            <span class="race-tag-perk">⚔️ Atacam Sozinhos</span>
+                            <span class="race-tag-perk">⏱️ Duração 8s</span>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- ETAPA 2: ESCOLHA DE CLASSE -->
@@ -256,6 +343,59 @@
                             </div>
                         </div>
                         <div class="class-special vampire-special">🦇 <strong>Frenesi:</strong> IMORTAL por 5s, ultrarrápido e aniquila quem aproximar!</div>
+                    </div>
+
+                    <!-- NOVAS CLASSES -->
+                    <div class="class-card paladin-card" onclick="startGameWithClass('paladino')">
+                        <div>
+                            <div class="class-badge">⚜️</div>
+                            <h3 class="paladin-title">Paladino</h3>
+                            <div class="class-stats">
+                                <div>❤️ HP: <strong>210</strong> | 💧 MP: <strong>70</strong></div>
+                                <div>⚔️ Dano: <strong>34</strong> | 🏃 Vel: <strong>3.0</strong></div>
+                                <div>🔨 Ataque: Martelo Sagrado (Área + Cura)</div>
+                            </div>
+                        </div>
+                        <div class="class-special paladin-special">✨ <strong>Julgamento Divino:</strong> Carga 100% cria aura sagrada: -35% dano, cura e fere inimigos por 8s!</div>
+                    </div>
+
+                    <div class="class-card necro-card" onclick="startGameWithClass('necromante')">
+                        <div>
+                            <div class="class-badge">☠️</div>
+                            <h3 class="necro-title">Necromante</h3>
+                            <div class="class-stats">
+                                <div>❤️ HP: <strong>100</strong> | 💧 MP: <strong>125</strong></div>
+                                <div>⚔️ Dano: <strong>48</strong> | 🏃 Vel: <strong>3.3</strong></div>
+                                <div>☠️ Ataque: Raio Necrótico (Invoca Esqueletos)</div>
+                            </div>
+                        </div>
+                        <div class="class-special necro-special">🦴 <strong>Legião dos Mortos:</strong> Carga 100% invoca 5 esqueletos fortes por 12s!</div>
+                    </div>
+
+                    <div class="class-card monk-card" onclick="startGameWithClass('monge')">
+                        <div>
+                            <div class="class-badge">🥋</div>
+                            <h3 class="monk-title">Monge</h3>
+                            <div class="class-stats">
+                                <div>❤️ HP: <strong>135</strong> | 💧 MP: <strong>90</strong></div>
+                                <div>⚔️ Dano: <strong>20</strong> | 🏃 Vel: <strong>4.6</strong></div>
+                                <div>👊 Ataque: Socos Rápidos (4º golpe = Finalizador)</div>
+                            </div>
+                        </div>
+                        <div class="class-special monk-special">🌀 <strong>Rajada de Ki:</strong> Carga 100% libera socos de energia em área por 8s!</div>
+                    </div>
+
+                    <div class="class-card berserk-card" onclick="startGameWithClass('berserker')">
+                        <div>
+                            <div class="class-badge">🪓</div>
+                            <h3 class="berserk-title">Berserker</h3>
+                            <div class="class-stats">
+                                <div>❤️ HP: <strong>170</strong> | 💧 MP: <strong>50</strong></div>
+                                <div>⚔️ Dano: <strong>44</strong> | 🏃 Vel: <strong>3.6</strong></div>
+                                <div>🪓 Ataque: Machado Brutal (Mais forte com pouca vida)</div>
+                            </div>
+                        </div>
+                        <div class="class-special berserk-special">🩸 <strong>Fúria Sangrenta:</strong> Carga 100% (também carrega ao apanhar): +60% dano, rouba vida e corre mais por 8s!</div>
                     </div>
                 </div>
 
@@ -347,7 +487,7 @@
                         <p>&bull; 💨 <strong>Dash (Esquiva):</strong> Botão Dash ou [Shift] / Clique Direito</p>
                         <p>&bull; ⚡ <strong>Especial de Classe:</strong> Botão Especial ou Tecla [E] (ao atingir 100% de carga)</p>
                         <p>&bull; 🌟 <strong>Habilidade Racial Única:</strong> Botão Raça no Mobile ou Tecla [Q] / [R] no Teclado:</p>
-                        
+
                         <div class="guide-races-list">
                             <div class="guide-race-item">
                                 <span class="guide-race-name">🧑 Humano — Contra-ataque (CD: 5.5s):</span>
@@ -364,6 +504,22 @@
                             <div class="guide-race-item">
                                 <span class="guide-race-name">👿 Demônio — Fenda Infernal (CD: 6.0s):</span>
                                 <span>Abre rachaduras incandescentes no solo. Após 1.1s de aviso telegrafado, a fenda explode em chamas, causando dano massivo em área e interrompendo ações inimigas.</span>
+                            </div>
+                            <div class="guide-race-item">
+                                <span class="guide-race-name">⛏️ Anão — Pele de Pedra (CD: 9.0s):</span>
+                                <span>Pisa o chão causando dano em área e fica com -60% de dano recebido por 3.5s.</span>
+                            </div>
+                            <div class="guide-race-item">
+                                <span class="guide-race-name">👹 Orc — Fúria Selvagem (CD: 10.0s):</span>
+                                <span>Por 5s ganha +40% de dano, +35% de velocidade de ataque e +20% de velocidade de movimento.</span>
+                            </div>
+                            <div class="guide-race-item">
+                                <span class="guide-race-name">👼 Anjo — Luz Divina (CD: 8.5s):</span>
+                                <span>Explosão sagrada que causa dano aos inimigos próximos e cura 25% da vida máxima.</span>
+                            </div>
+                            <div class="guide-race-item">
+                                <span class="guide-race-name">💀 Morto-vivo — Ossos Eternos (CD: 11.0s):</span>
+                                <span>Invoca 3 esqueletos aliados que atacam os monstros por 8s.</span>
                             </div>
                         </div>
 
@@ -486,7 +642,7 @@
                         <div id="joystick-stick" class="joystick-stick"></div>
                     </div>
                 </div>
-                
+
                 <div class="action-buttons-zone">
                     <button id="btn-racial" class="mobile-btn btn-racial" aria-label="Habilidade Racial" title="Habilidade Racial (Q/R)">
                         <span class="btn-icon" id="mobile-racial-icon">🛡️</span>
