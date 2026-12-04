@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="HandheldFriendly" content="true">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="mobile-web-app-capable" content="yes">
@@ -23,9 +24,9 @@
                         <span id="lobby-coins">0</span> Moedas
                     </div>
                     <div class="top-btn-group">
-                        <button class="icon-btn" id="audio-toggle-btn" onclick="toggleAudio()">🔊 Som: ON</button>
-                        <button class="icon-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
-                        <button class="icon-btn" onclick="showStatsModal()">🏆 Recordes</button>
+                        <button class="icon-btn" id="audio-toggle-btn" onclick="toggleAudio()" aria-label="Alternar som">🔊 Som: ON</button>
+                        <button class="icon-btn" id="lobby-fullscreen-btn" onclick="toggleFullscreen()" aria-label="Tela cheia">⛶ Tela Cheia</button>
+                        <button class="icon-btn" onclick="showStatsModal()" aria-label="Ver recordes">🏆 Recordes</button>
                     </div>
                 </div>
 
@@ -380,90 +381,97 @@
                     <div id="pause-upgrades-list"></div>
                     <div class="modal-buttons">
                         <button class="btn-action" onclick="togglePauseGame()">▶️ Continuar</button>
-                        <button class="btn-action secondary" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
+                        <button class="btn-action secondary" id="pause-audio-btn" onclick="toggleAudio()">🔊 Som: ON</button>
+                        <button class="btn-action secondary" id="pause-fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
                         <button class="btn-action secondary" onclick="goToLobbyFromGame()">🏠 Sair para Lobby</button>
                     </div>
                 </div>
             </div>
 
-            <!-- HUD MOBILE OTIMIZADO -->
-            <div id="hud" class="hidden">
-                <!-- Canto Esquerdo: Status do Campeão -->
-                <div class="mobile-hud-player">
-                    <div class="hud-avatar-icon" id="hud-avatar-icon">🛡️</div>
-                    <div class="player-bars-stack">
-                        <div class="hud-bar-row">
-                            <span class="bar-label bar-hp-label">HP</span>
-                            <div class="mobile-bar-bg"><div id="hp-bar" class="hp-bar"></div></div>
-                            <span id="hp-text" class="bar-val">190</span>
+            <!-- TOPO HUD & OVERLAYS EMPILHADOS (SEM SOBREPOSIÇÃO) -->
+            <div id="top-overlay-stack" class="top-overlay-stack">
+                <!-- HUD MOBILE OTIMIZADO -->
+                <div id="hud" class="hidden">
+                    <!-- Canto Esquerdo: Status do Campeão -->
+                    <div class="mobile-hud-player">
+                        <div class="hud-avatar-icon" id="hud-avatar-icon">🛡️</div>
+                        <div class="player-bars-stack">
+                            <div class="hud-bar-row">
+                                <span class="bar-label bar-hp-label">HP</span>
+                                <div class="mobile-bar-bg"><div id="hp-bar" class="hp-bar"></div></div>
+                                <span id="hp-text" class="bar-val">190</span>
+                            </div>
+                            <div class="hud-bar-row">
+                                <span class="bar-label bar-mana-label">MP</span>
+                                <div class="mobile-bar-bg"><div id="mana-bar" class="mana-bar"></div></div>
+                                <span id="mana-text" class="bar-val">60</span>
+                            </div>
+                            <div class="hud-bar-row" id="special-bar-row">
+                                <span class="bar-label bar-sp-label" id="special-bar-label">SP</span>
+                                <div class="mobile-bar-bg"><div id="special-bar-fill" class="special-bar-fill"></div></div>
+                                <span id="special-bar-text" class="bar-val">0%</span>
+                            </div>
+                            <div class="hud-bar-row" id="racial-bar-row">
+                                <span class="bar-label bar-rc-label" id="racial-bar-label">RAÇA</span>
+                                <div class="mobile-bar-bg"><div id="racial-bar-fill" class="racial-bar-fill"></div></div>
+                                <span id="racial-bar-text" class="bar-val">PRONTO</span>
+                            </div>
                         </div>
-                        <div class="hud-bar-row">
-                            <span class="bar-label bar-mana-label">MP</span>
-                            <div class="mobile-bar-bg"><div id="mana-bar" class="mana-bar"></div></div>
-                            <span id="mana-text" class="bar-val">60</span>
+                    </div>
+
+                    <!-- Topo Central: Progresso da Onda de 50 Inimigos -->
+                    <div class="mobile-hud-wave">
+                        <div class="wave-badge-title">
+                            <span>ONDA <span id="difficulty-text">1</span></span>
                         </div>
-                        <div class="hud-bar-row" id="special-bar-row">
-                            <span class="bar-label bar-sp-label" id="special-bar-label">SP</span>
-                            <div class="mobile-bar-bg"><div id="special-bar-fill" class="special-bar-fill"></div></div>
-                            <span id="special-bar-text" class="bar-val">0%</span>
+                        <div class="wave-bar-wrapper">
+                            <div class="wave-bar-fill" id="wave-bar"></div>
                         </div>
-                        <div class="hud-bar-row" id="racial-bar-row">
-                            <span class="bar-label bar-rc-label" id="racial-bar-label">RAÇA</span>
-                            <div class="mobile-bar-bg"><div id="racial-bar-fill" class="racial-bar-fill"></div></div>
-                            <span id="racial-bar-text" class="bar-val">PRONTO</span>
+                        <div class="wave-counter-sub">
+                            <span id="wave-progress-text">0/50</span> &bull; Restam: <strong id="wave-enemies-left">50</strong>
                         </div>
-                        <div class="hud-bar-row" id="racial-bar-row">
-                            <span class="bar-label bar-rc-label" id="racial-bar-label">RAÇA</span>
-                            <div class="mobile-bar-bg"><div id="racial-bar-fill" class="racial-bar-fill"></div></div>
-                            <span id="racial-bar-text" class="bar-val">PRONTO</span>
+                    </div>
+
+                    <!-- Canto Direito: Ações & Moedas -->
+                    <div class="mobile-hud-actions">
+                        <div class="hud-buttons-row">
+                            <button class="mobile-hud-btn" id="hud-audio-btn" onclick="toggleAudio()" aria-label="Alternar som" title="Som">🔊</button>
+                            <button class="mobile-hud-btn" id="hud-fullscreen-btn" onclick="toggleFullscreen()" aria-label="Tela cheia" title="Tela Cheia">⛶</button>
+                            <button class="mobile-hud-btn" id="hud-pause-btn" onclick="togglePauseGame()" aria-label="Pausar jogo" title="Pausar">⏸️</button>
+                        </div>
+                        <div class="hud-stats-row">
+                            <div class="mobile-hud-coins">
+                                <span class="coin-icon"></span>
+                                <span id="ingame-coins">0</span>
+                            </div>
+                            <div class="mobile-hud-kills">
+                                ⚔️ <span id="score-text">0</span>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Topo Central: Progresso da Onda de 50 Inimigos -->
-                <div class="mobile-hud-wave">
-                    <div class="wave-badge-title">
-                        <span>ONDA <span id="difficulty-text">1</span></span>
-                    </div>
-                    <div class="wave-bar-wrapper">
-                        <div class="wave-bar-fill" id="wave-bar"></div>
-                    </div>
-                    <div class="wave-counter-sub">
-                        <span id="wave-progress-text">0/50</span> &bull; Restam: <strong id="wave-enemies-left">50</strong>
-                    </div>
-                </div>
+                <!-- BARRA DE MELHORIAS ATIVAS -->
+                <div class="active-upgrades-bar hidden" id="active-upgrades-bar"></div>
 
-                <!-- Canto Direito: Ações & Moedas -->
-                <div class="mobile-hud-actions">
-                    <div class="hud-buttons-row">
-                        <button class="mobile-hud-btn" onclick="toggleFullscreen()" title="Tela Cheia">⛶</button>
-                        <button class="mobile-hud-btn" onclick="togglePauseGame()" title="Pausar">⏸️</button>
-                    </div>
-                    <div class="mobile-hud-coins">
-                        <span class="coin-icon"></span>
-                        <span id="ingame-coins">0</span>
-                    </div>
-                    <div class="mobile-hud-kills">
-                        ⚔️ <span id="score-text">0</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- BARRA DE CHEFÃO ÉPICO -->
-            <div id="boss-hud-bar" class="boss-hud-bar hidden">
-                <div class="boss-hud-header">
-                    <div class="boss-hud-left">
-                        <span class="boss-hud-icon" id="boss-hud-icon">👹</span>
-                        <div class="boss-name-group">
-                            <span class="boss-hud-title" id="boss-hud-title">GOLIAS DE FERRO</span>
-                            <span class="boss-phase-badge" id="boss-phase-badge">FASE 1</span>
+                <!-- BARRA DE CHEFÃO ÉPICO -->
+                <div id="boss-hud-bar" class="boss-hud-bar hidden">
+                    <div class="boss-hud-header">
+                        <div class="boss-hud-left">
+                            <span class="boss-hud-icon" id="boss-hud-icon">👹</span>
+                            <div class="boss-name-group">
+                                <span class="boss-hud-title" id="boss-hud-title">GOLIAS DE FERRO</span>
+                                <span class="boss-phase-badge" id="boss-phase-badge">FASE 1</span>
+                            </div>
                         </div>
+                        <span class="boss-hud-hp-val" id="boss-hud-hp-val">2200 / 2200</span>
                     </div>
-                    <span class="boss-hud-hp-val" id="boss-hud-hp-val">2200 / 2200</span>
+                    <div class="boss-bar-wrapper">
+                        <div class="boss-bar-fill" id="boss-bar-fill"></div>
+                    </div>
                 </div>
-                <div class="boss-bar-wrapper">
-                    <div class="boss-bar-fill" id="boss-bar-fill"></div>
-                </div>
+
+                <div id="banner-notification" class="banner-notification hidden">Nova Onda Iniciada!</div>
             </div>
 
             <div id="boss-warning-banner" class="boss-warning-banner hidden">
@@ -471,22 +479,15 @@
                 <div class="boss-warning-sub" id="boss-warning-sub">O Titã da Arena Despertou!</div>
             </div>
 
-            <!-- BARRA DE MELHORIAS ATIVAS -->
-            <div class="active-upgrades-bar" id="active-upgrades-bar"></div>
-
             <!-- CONTROLES TOUCH MOBILE VIRTUAIS -->
             <div id="mobile-controls" class="mobile-controls hidden">
-                <div id="joystick-zone" class="joystick-zone">
+                <div id="joystick-zone" class="joystick-zone" aria-label="Analógico virtual de movimento">
                     <div id="joystick-base" class="joystick-base">
                         <div id="joystick-stick" class="joystick-stick"></div>
                     </div>
                 </div>
                 
                 <div class="action-buttons-zone">
-                    <button id="btn-dash" class="mobile-btn btn-dash" aria-label="Esquiva" title="Dash (Shift)">
-                        <span class="btn-icon">💨</span>
-                        <span class="btn-label">Dash</span>
-                    </button>
                     <button id="btn-racial" class="mobile-btn btn-racial" aria-label="Habilidade Racial" title="Habilidade Racial (Q/R)">
                         <span class="btn-icon" id="mobile-racial-icon">🛡️</span>
                         <span class="btn-label" id="mobile-racial-label">Contra</span>
@@ -496,6 +497,10 @@
                         <span class="btn-icon">⚡</span>
                         <span class="btn-label" id="mobile-special-label">0%</span>
                     </button>
+                    <button id="btn-dash" class="mobile-btn btn-dash" aria-label="Esquiva" title="Dash (Shift)">
+                        <span class="btn-icon">💨</span>
+                        <span class="btn-label">Dash</span>
+                    </button>
                     <button id="btn-attack" class="mobile-btn btn-attack" aria-label="Ataque" title="Atacar (Espaço)">
                         <span class="btn-icon">⚔️</span>
                         <span class="btn-label">Atacar</span>
@@ -503,8 +508,8 @@
                 </div>
             </div>
 
-            <div id="banner-notification" class="banner-notification hidden">Nova Onda Iniciada!</div>
-            <div class="controls-hint" id="controls-hint">Joystick/WASD: Mover &bull; Espaço/Atacar: Mira Auto &bull; [Q/R]/Botão Raça: Poder Racial &bull; [E]: Especial</div>
+            <div id="toast-notification" class="toast-notification hidden" role="status" aria-live="polite"></div>
+            <div class="controls-hint hidden" id="controls-hint">WASD: Mover &bull; Espaço/Mouse: Atacar &bull; Shift/Botão Dir.: Dash &bull; [Q/R]: Raça &bull; [E]: Especial</div>
             <canvas id="gameCanvas"></canvas>
         </div>
     </div>
