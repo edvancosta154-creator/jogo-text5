@@ -444,14 +444,48 @@ function triggerHaptic(pattern = 10) {
     }
 }
 
+function isFullscreenSupported() {
+    if (typeof document === 'undefined') return false;
+    const elem = document.documentElement;
+    return !!(elem && (elem.requestFullscreen || elem.webkitRequestFullscreen));
+}
+
+function updateFullscreenButtonsVisibility() {
+    if (typeof document === 'undefined') return;
+    if (!isFullscreenSupported()) {
+        ['lobby-fullscreen-btn', 'pause-fullscreen-btn', 'hud-fullscreen-btn'].forEach(id => {
+            const btn = document.getElementById(id);
+            if (btn) btn.classList.add('hidden');
+        });
+    }
+}
+
+let toastTimeout = null;
+function showToast(message, durationMs = 2400) {
+    if (typeof document === 'undefined') return;
+    const toast = document.getElementById('toast-notification');
+    if (!toast) return;
+    toast.innerText = message;
+    toast.classList.remove('hidden');
+    if (toastTimeout) clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => {
+        toast.classList.add('hidden');
+        toastTimeout = null;
+    }, durationMs);
+}
+
 function toggleFullscreen() {
+    if (!isFullscreenSupported()) {
+        showToast("Tela cheia não suportada neste navegador.");
+        return;
+    }
     try {
         if (!document.fullscreenElement && !document.webkitFullscreenElement) {
             const elem = document.documentElement;
-            if (elem.requestFullscreen) elem.requestFullscreen();
+            if (elem.requestFullscreen) elem.requestFullscreen().catch(() => {});
             else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
         } else {
-            if (document.exitFullscreen) document.exitFullscreen();
+            if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
             else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
         }
     } catch(e) {}
@@ -761,7 +795,12 @@ function loadSavedData() {
         console.warn("Erro ao carregar dados salvos:", e);
     }
     if (!playerData.selectedRace || !RACES[playerData.selectedRace]) playerData.selectedRace = 'humano';
+    if (!playerData.selectedClass || !CLASSES[playerData.selectedClass]) playerData.selectedClass = 'guerreiro';
+    if (!Array.isArray(playerData.unlockedHats)) playerData.unlockedHats = ['hat_none'];
     if (!playerData.unlockedHats.includes('hat_none')) playerData.unlockedHats.push('hat_none');
+    if (!playerData.equippedHat || !SHOP_HATS.some(h => h.id === playerData.equippedHat)) {
+        playerData.equippedHat = 'hat_none';
+    }
     updateCurrencyDisplays();
 }
 
@@ -908,7 +947,70 @@ let screenShake = 0;
 let lastAttackTime = 0;
 let spawnInterval = null;
 let timerInterval = null;
+let bossDieUpgradeTimer = null;
+let bossWarningTimeout = null;
+let bannerTimeout = null;
+let cardUnpauseTimeout = null;
+let lastHudSyncTime = 0;
 let lastFrameTime = performance.now();
+
+// RELÓGIO DE JOGO PAUSÁVEL (EVITA QUE COOLDOWNS CORRAM NO PAUSE)
+let totalPausedMs = 0;
+let pauseStartedAt = null;
+function getGameTime() {
+    if (pauseStartedAt !== null) return pauseStartedAt - totalPausedMs;
+    return Date.now() - totalPausedMs;
+}
+function pauseGameClock() {
+    if (pauseStartedAt === null) pauseStartedAt = Date.now();
+}
+function resumeGameClock() {
+    if (pauseStartedAt !== null) {
+        totalPausedMs += Date.now() - pauseStartedAt;
+        pauseStartedAt = null;
+    }
+}
+function resetGameClock() {
+    totalPausedMs = 0;
+    pauseStartedAt = null;
+}
+
+function findNearestEnemy(x, y, maxRange = Infinity) {
+    let nearest = null;
+    let minDist = maxRange;
+    if (activeBoss) {
+        const distB = Math.hypot(activeBoss.x - x, activeBoss.y - y);
+        if (distB < minDist) {
+            minDist = distB;
+            nearest = activeBoss;
+        }
+    }
+    for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e || e.isDead) continue;
+        const d = Math.hypot(e.x - x, e.y - y);
+        if (d < minDist) {
+            minDist = d;
+            nearest = e;
+        }
+    }
+    return nearest;
+}
+
+function findStrongestEnemy() {
+    if (activeBoss) return activeBoss;
+    let best = null;
+    let bestHp = -1;
+    for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e || e.isDead) continue;
+        if (e.hp > bestHp) {
+            bestHp = e.hp;
+            best = e;
+        }
+    }
+    return best;
+}
 
 // SISTEMA DE ONDAS: 50 INIMIGOS COM CHEFÃO ÉPICO NO FINAL
 const ENEMIES_PER_WAVE = 50;
@@ -930,8 +1032,9 @@ const JOYSTICK_MAX_RADIUS = 42;
 ---------------------------------------------------- */
 function resizeGame() {
     dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-    canvasWidth = window.innerWidth;
-    canvasHeight = window.innerHeight;
+    const vp = window.visualViewport;
+    canvasWidth = Math.max(300, Math.floor(vp ? vp.width : window.innerWidth));
+    canvasHeight = Math.max(240, Math.floor(vp ? vp.height : window.innerHeight));
 
     canvas.width = Math.floor(canvasWidth * dpr);
     canvas.height = Math.floor(canvasHeight * dpr);
@@ -944,10 +1047,17 @@ function resizeGame() {
         player.x = Math.max(player.radius, Math.min(canvasWidth - player.radius, player.x));
         player.y = Math.max(player.radius, Math.min(canvasHeight - player.radius, player.y));
     }
+    if (activeBoss && !activeBoss.entering) {
+        activeBoss.x = Math.max(activeBoss.radius, Math.min(canvasWidth - activeBoss.radius, activeBoss.x));
+        activeBoss.y = Math.max(activeBoss.radius, Math.min(canvasHeight - activeBoss.radius, activeBoss.y));
+    }
 }
 
 window.addEventListener('resize', resizeGame);
 window.addEventListener('orientationchange', () => setTimeout(resizeGame, 200));
+if (window.visualViewport && window.visualViewport.addEventListener) {
+    window.visualViewport.addEventListener('resize', resizeGame);
+}
 
 /* ----------------------------------------------------
    EFEITOS VISUAIS COM CONTROLE DE DESEMPENHO
@@ -1180,7 +1290,7 @@ class ShadowMinion {
                 this.x += Math.cos(angle) * this.speed * dt;
                 this.y += Math.sin(angle) * this.speed * dt;
             } else {
-                const now = Date.now();
+                const now = getGameTime();
                 if (now - this.lastAttack > this.cooldown) {
                     nearestTarget.takeDamage(this.damage, angle, 6);
                     this.lastAttack = now;
@@ -1301,11 +1411,13 @@ class ClawSlashEffect {
 
 class DamageText {
     constructor(x, y, text, color = '#ff4d4d', size = 13, isCrit = false) {
-        this.x = x + (Math.random() - 0.5) * 12;
-        this.y = y;
+        const margin = Math.min(75, Math.max(40, canvasWidth * 0.16));
+        const rawX = x + (Math.random() - 0.5) * 12;
+        this.x = Math.max(margin, Math.min(canvasWidth - margin, rawX));
+        this.y = Math.max(24, y);
         this.text = text;
         this.color = color;
-        this.size = isCrit ? size * 1.3 : size;
+        this.size = isCrit ? size * 1.25 : size;
         this.life = isCrit ? 45 : 36;
         this.maxLife = this.life;
         this.isCrit = isCrit;
@@ -1321,6 +1433,8 @@ class DamageText {
         const alpha = Math.max(0, this.life / this.maxLife);
         ctx.globalAlpha = alpha;
         ctx.font = `bold ${this.size}px 'Segoe UI', system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.fillStyle = this.color;
         ctx.fillText(this.text, this.x, this.y);
         ctx.restore();
@@ -1337,10 +1451,30 @@ class Projectile {
         this.type = type;
         this.isCrit = isCrit;
         this.radius = type === 'fireball' ? (13 * (player ? player.areaMultiplier : 1)) : 
-                     (type === 'mecha_bullet' ? 5.5 : (4.5 * (player ? player.areaMultiplier : 1)));
+                     (type === 'cannonball' ? 9 :
+                     (type === 'mecha_bullet' ? 5.5 : (4.5 * (player ? player.areaMultiplier : 1))));
         this.markedForDeletion = false;
-        this.range = Math.max(canvasWidth, canvasHeight) * 0.85;
+        this.range = Math.max(canvasWidth, canvasHeight) * 0.9;
         this.traveled = 0;
+    }
+
+    explodeAoE() {
+        audio.playExplosion();
+        if (shockwaveEffects.length < 12) {
+            shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 78, '#f39c12', 4));
+        }
+        const splashDmg = this.damage * 0.75;
+        const snapshot = [...enemies];
+        for (let i = 0; i < snapshot.length; i++) {
+            const e = snapshot[i];
+            if (!e || e.isDead) continue;
+            if (Math.hypot(e.x - this.x, e.y - this.y) < 78 + e.radius) {
+                e.takeDamage(splashDmg, Math.atan2(e.y - this.y, e.x - this.x), 8, this.isCrit);
+            }
+        }
+        if (activeBoss && Math.hypot(activeBoss.x - this.x, activeBoss.y - this.y) < 78 + activeBoss.radius) {
+            activeBoss.takeDamage(splashDmg, Math.atan2(activeBoss.y - this.y, activeBoss.x - this.x), 2, this.isCrit);
+        }
     }
 
     update(dt) {
@@ -1350,12 +1484,13 @@ class Projectile {
         this.traveled += moveDist;
 
         if (Math.random() < 0.25 && particleEffects.length < 35) {
-            const trailColor = this.type === 'fireball' ? '#f39c12' : (this.type === 'mecha_bullet' ? '#f1c40f' : '#2ecc71');
+            const trailColor = this.type === 'fireball' ? '#f39c12' : (this.type === 'cannonball' ? '#e74c3c' : (this.type === 'mecha_bullet' ? '#f1c40f' : '#2ecc71'));
             particleEffects.push(new Particle(this.x, this.y, trailColor, 1.5, 2, 8));
         }
 
         if (this.traveled >= this.range || this.x < -30 || this.x > canvasWidth + 30 || this.y < -30 || this.y > canvasHeight + 30) {
             this.markedForDeletion = true;
+            return;
         }
 
         // Colisão com Chefão
@@ -1364,7 +1499,9 @@ class Projectile {
             if (dist < this.radius + activeBoss.radius) {
                 activeBoss.takeDamage(this.damage, Math.atan2(this.vy, this.vx), 4, this.isCrit);
                 this.markedForDeletion = true;
-                if (shockwaveEffects.length < 10) {
+                if (this.type === 'cannonball') {
+                    this.explodeAoE();
+                } else if (shockwaveEffects.length < 10) {
                     shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 22, this.type === 'fireball' ? '#e67e22' : '#2ecc71', 2));
                 }
                 return;
@@ -1374,11 +1511,14 @@ class Projectile {
         // Colisão com Monstros Normais
         for (let i = 0; i < enemies.length; i++) {
             const enemy = enemies[i];
+            if (!enemy || enemy.isDead) continue;
             const dist = Math.hypot(this.x - enemy.x, this.y - enemy.y);
             if (dist < this.radius + enemy.radius) {
-                enemy.takeDamage(this.damage, Math.atan2(this.vy, this.vx), 5, this.isCrit);
+                enemy.takeDamage(this.damage, Math.atan2(this.vy, this.vx), 5, this.isCrit, true);
                 this.markedForDeletion = true;
-                if (shockwaveEffects.length < 10) {
+                if (this.type === 'cannonball') {
+                    this.explodeAoE();
+                } else if (shockwaveEffects.length < 10) {
                     shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 22, this.type === 'fireball' ? '#e67e22' : '#2ecc71', 2));
                 }
                 if (particleEffects.length < 35) {
@@ -1401,6 +1541,12 @@ class Projectile {
             ctx.fill();
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 2;
+            ctx.stroke();
+        } else if (this.type === 'cannonball') {
+            ctx.fillStyle = '#2c3e50';
+            ctx.fill();
+            ctx.strokeStyle = '#f39c12';
+            ctx.lineWidth = 2.5;
             ctx.stroke();
         } else if (this.type === 'mecha_bullet') {
             ctx.fillStyle = '#ffffff';
@@ -1542,8 +1688,9 @@ class Boss {
         this.radius = 38;
         this.x = canvasWidth / 2;
         this.y = -50; // Surge do topo da arena
-        this.targetY = 130;
+        this.targetY = Math.min(145, Math.max(95, canvasHeight * 0.22));
         this.entering = true;
+        this.pendingEvents = [];
 
         // Configuração de Chefe por Onda
         if (waveLevel === 1) {
@@ -1605,7 +1752,7 @@ class Boss {
             this.speed *= 1.35;
             audio.playBossAlert();
             triggerHaptic([60, 40, 120]);
-            damageTexts.push(new DamageText(this.x - 70, this.y - 45, "⚡ MODO FÚRIA! ⚡", "#ff1744", 22, true));
+            damageTexts.push(new DamageText(this.x, this.y - 45, "⚡ MODO FÚRIA! ⚡", "#ff1744", 22, true));
             shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 140, '#ff1744', 4.5));
             const bar = document.getElementById('boss-hud-bar');
             if (bar) bar.classList.add('enraged');
@@ -1664,11 +1811,15 @@ class Boss {
             particleEffects.push(new Particle(this.x, this.y, '#ff1744', 4, 3, 20));
         }
 
-        damageTexts.push(new DamageText(this.x - 70, this.y - 30, "👑 CHEFÃO DERROTADO! 👑", "#f1c40f", 22, true));
+        damageTexts.push(new DamageText(this.x, this.y - 30, "👑 CHEFÃO DERROTADO! 👑", "#f1c40f", 22, true));
 
         // Conclui a onda e abre as cartas de melhoria
-        setTimeout(() => {
-            triggerWaveUpgrade();
+        if (bossDieUpgradeTimer) clearTimeout(bossDieUpgradeTimer);
+        bossDieUpgradeTimer = setTimeout(() => {
+            bossDieUpgradeTimer = null;
+            if (gameRunning && !isUpgradingWave) {
+                triggerWaveUpgrade();
+            }
         }, 1200);
     }
 
@@ -1686,6 +1837,16 @@ class Boss {
                 bossShockwaveRings.push(new BossShockwaveRing(this.x, this.y, 160, 25));
             }
             return;
+        }
+
+        // Eventos agendados do chefão (pausam junto com o jogo)
+        for (let i = this.pendingEvents.length - 1; i >= 0; i--) {
+            this.pendingEvents[i].delayMs -= dt * 16.667;
+            if (this.pendingEvents[i].delayMs <= 0) {
+                const fn = this.pendingEvents[i].fn;
+                this.pendingEvents.splice(i, 1);
+                fn();
+            }
         }
 
         this.angle = Math.atan2(player.y - this.y, player.x - this.x);
@@ -1734,18 +1895,20 @@ class Boss {
                 audio.playBossSlam();
                 screenShake = 6;
                 bossShockwaveRings.push(new BossShockwaveRing(this.x, this.y, 200, 30));
-                setTimeout(() => {
-                    if (activeBoss) {
+                this.pendingEvents.push({
+                    delayMs: 350,
+                    fn: () => {
                         bossShockwaveRings.push(new BossShockwaveRing(this.x, this.y, 240, 32));
                     }
-                }, 350);
+                });
             } else {
                 // Investida Telegrafada com Linha Vermelha
                 const targetX = player.x;
                 const targetY = player.y;
                 bossTelegraphs.push(new BossTelegraph('line', { x1: this.x, y1: this.y, x2: targetX, y2: targetY, width: 24 }, 35));
-                setTimeout(() => {
-                    if (activeBoss) {
+                this.pendingEvents.push({
+                    delayMs: 550,
+                    fn: () => {
                         audio.playSlash();
                         const chargeAngle = Math.atan2(targetY - this.y, targetX - this.x);
                         this.x += Math.cos(chargeAngle) * 160;
@@ -1754,7 +1917,7 @@ class Boss {
                         this.y = Math.max(this.radius, Math.min(canvasHeight - this.radius, this.y));
                         bossShockwaveRings.push(new BossShockwaveRing(this.x, this.y, 110, 25));
                     }
-                }, 550);
+                });
             }
         }
         // ONDA 2: ARQUIMAGO ABISSAL (Danmaku Espiral & Vórtice)
@@ -1769,14 +1932,15 @@ class Boss {
             
             // Teleporte Estratégico
             if (Math.random() < 0.4) {
-                setTimeout(() => {
-                    if (activeBoss) {
+                this.pendingEvents.push({
+                    delayMs: 400,
+                    fn: () => {
                         shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 80, '#9b59b6', 3));
-                        this.x = Math.random() * (canvasWidth - 120) + 60;
-                        this.y = Math.random() * (canvasHeight - 120) + 60;
+                        this.x = Math.random() * Math.max(40, canvasWidth - 120) + 60;
+                        this.y = Math.random() * Math.max(40, canvasHeight - 160) + 90;
                         shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 80, '#9b59b6', 3));
                     }
-                }, 400);
+                });
             }
         }
         // ONDA 3: QUIMERA CARMESIM (Sopro Flamígero & Rajada Tripla de Sangue)
@@ -2058,17 +2222,20 @@ class HellRift {
         const isCrit = Math.random() < this.critChance;
         const finalDamage = 135 * this.damageBoost * (isCrit ? this.critMultiplier : 1.0);
 
-        damageTexts.push(new DamageText(this.x - 65, this.y - 40, "🔥 EXPLOSÃO INFERNAL!", "#ff3838", 18, true));
+        damageTexts.push(new DamageText(this.x, this.y - 40, "🔥 EXPLOSÃO INFERNAL!", "#ff3838", 18, true));
 
-        // Dano e interrupção em inimigos
-        enemies.forEach(e => {
+        // Dano e interrupção em inimigos (snapshot seguro contra remoção durante o loop)
+        const snapshot = [...enemies];
+        for (let i = 0; i < snapshot.length; i++) {
+            const e = snapshot[i];
+            if (!e || e.isDead) continue;
             const dist = Math.hypot(e.x - this.x, e.y - this.y);
             if (dist < this.radius + e.radius) {
                 const angle = Math.atan2(e.y - this.y, e.x - this.x);
                 e.takeDamage(finalDamage, angle, 10, isCrit);
-                e.lastHit = Date.now() + 500; // Interrompe ataque
+                e.lastHit = getGameTime() + 500; // Interrompe ataque
             }
-        });
+        }
 
         if (activeBoss) {
             const distB = Math.hypot(activeBoss.x - this.x, activeBoss.y - this.y);
@@ -2085,7 +2252,7 @@ class HellRift {
 
         if (!this.hasDetonated) {
             const progress = 1 - (this.telegraphTimer / this.maxTelegraph);
-            const pulse = (Math.sin(Date.now() * 0.012) * 0.5 + 0.5);
+            const pulse = (Math.sin(getGameTime() * 0.012) * 0.5 + 0.5);
 
             // Área de perigo telegrafada
             ctx.beginPath();
@@ -2129,7 +2296,7 @@ class HellRift {
 
 class Player {
     constructor(classKey) {
-        const config = CLASSES[classKey];
+        const config = CLASSES[classKey] || CLASSES.guerreiro;
         this.type = config.type;
         this.className = config.name;
         this.classIcon = config.icon || '🛡️';
@@ -2175,6 +2342,10 @@ class Player {
         this.isDashing = false;
         this.lastDashTime = 0;
         this.dashDuration = 180;
+        this.dashTimer = 0;
+        this.attackAnimTimer = 0;
+        this.holyImmortalTimer = 0;
+        this.demonAuraTimer = 0;
         this.dashSpeedMultiplier = 3.2;
         this.dashAngle = 0;
 
@@ -2255,12 +2426,13 @@ class Player {
     }
 
     dash() {
-        const now = Date.now();
+        const now = getGameTime();
         const realDashCd = this.dashCd * Math.max(0.3, 1 - this.dashCdrPct);
         if (now - this.lastDashTime < realDashCd) return;
 
         this.lastDashTime = now;
         this.isDashing = true;
+        this.dashTimer = this.dashDuration;
         this.dashAngle = this.angle;
         audio.playDash();
         triggerHaptic(20);
@@ -2282,10 +2454,6 @@ class Player {
                 particleEffects.push(new Particle(this.x, this.y, ghostColor, 3.5, 2.5, 12));
             }
         }
-
-        setTimeout(() => {
-            this.isDashing = false;
-        }, this.dashDuration);
     }
 
     addSpecialCharge(amount) {
@@ -2378,7 +2546,7 @@ class Player {
 
     useRacialAbility() {
         if (!gameRunning || gamePaused || this.hp <= 0) return;
-        const now = Date.now();
+        const now = getGameTime();
         const cd = this.currentRacialCooldown || this.racialCooldown;
         if (now - this.lastRacialUseTime < cd) {
             return;
@@ -2391,7 +2559,7 @@ class Player {
             this.currentRacialCooldown = this.raceConfig.missCooldown; // 6.5s se errar
             audio.playParryPrime();
             triggerHaptic(25);
-            damageTexts.push(new DamageText(this.x - 55, this.y - 30, "🛡️ GUARDA ATIVA!", "#3498db", 15, true));
+            damageTexts.push(new DamageText(this.x, this.y - 30, "🛡️ GUARDA ATIVA!", "#3498db", 15, true));
         } else if (this.race === 'elfo') {
             this.lastRacialUseTime = now;
             this.currentRacialCooldown = this.raceConfig.cooldown;
@@ -2400,19 +2568,16 @@ class Player {
 
             let targetX = this.x + Math.cos(this.angle) * 150;
             let targetY = this.y + Math.sin(this.angle) * 150;
-            let nearest = activeBoss || enemies[0];
+            const nearest = findNearestEnemy(this.x, this.y, this.raceConfig.range);
             if (nearest) {
-                const d = Math.hypot(nearest.x - this.x, nearest.y - this.y);
-                if (d < this.raceConfig.range) {
-                    targetX = nearest.x;
-                    targetY = nearest.y;
-                }
+                targetX = nearest.x;
+                targetY = nearest.y;
             }
             targetX = Math.max(90, Math.min(canvasWidth - 90, targetX));
             targetY = Math.max(90, Math.min(canvasHeight - 90, targetY));
 
             arcanePrisonFields.push(new ArcanePrisonField(targetX, targetY, this.damageBoost));
-            damageTexts.push(new DamageText(targetX - 55, targetY - 35, "🔮 PRISÃO ARCANA!", "#2ecc71", 16, true));
+            damageTexts.push(new DamageText(targetX, targetY - 35, "🔮 PRISÃO ARCANA!", "#2ecc71", 16, true));
         } else if (this.race === 'vampiro') {
             this.lastRacialUseTime = now;
             this.currentRacialCooldown = this.raceConfig.cooldown;
@@ -2450,12 +2615,15 @@ class Player {
             clawVisuals.push(new ClawSlashEffect(this.x, this.y, moveAngle, 65));
 
             const ambushDmg = this.raceConfig.ambushDamage * this.damageBoost;
-            enemies.forEach(e => {
+            const snapshot = [...enemies];
+            for (let i = 0; i < snapshot.length; i++) {
+                const e = snapshot[i];
+                if (!e || e.isDead) continue;
                 const dist = Math.hypot(e.x - this.x, e.y - this.y);
                 if (dist < this.raceConfig.ambushRadius + e.radius) {
                     e.takeDamage(ambushDmg, Math.atan2(e.y - this.y, e.x - this.x), 5);
                 }
-            });
+            }
             if (activeBoss) {
                 const distB = Math.hypot(activeBoss.x - this.x, activeBoss.y - this.y);
                 if (distB < this.raceConfig.ambushRadius + activeBoss.radius) {
@@ -2463,7 +2631,7 @@ class Player {
                 }
             }
 
-            damageTexts.push(new DamageText(this.x - 65, this.y - 30, "🦇 PASSO DAS SOMBRAS!", "#ff1744", 15, true));
+            damageTexts.push(new DamageText(this.x, this.y - 30, "🦇 PASSO DAS SOMBRAS!", "#ff1744", 15, true));
         } else if (this.race === 'demonio') {
             this.lastRacialUseTime = now;
             this.currentRacialCooldown = this.raceConfig.cooldown;
@@ -2477,7 +2645,7 @@ class Player {
             targetY = Math.max(95, Math.min(canvasHeight - 95, targetY));
 
             hellRifts.push(new HellRift(targetX, targetY, this.damageBoost, this.critChance, this.critMultiplier));
-            damageTexts.push(new DamageText(targetX - 50, targetY - 25, "⚠️ FENDA INFERNAL!", "#e67e22", 15, true));
+            damageTexts.push(new DamageText(targetX, targetY - 25, "⚠️ FENDA INFERNAL!", "#e67e22", 15, true));
         }
 
         updateHUD();
@@ -2491,24 +2659,27 @@ class Player {
             this.isParrying = false;
             this.parryTimer = 0;
             this.currentRacialCooldown = this.raceConfig.cooldown; // Recompensa com CD normal de 5.5s
-            this.lastRacialUseTime = Date.now();
+            this.lastRacialUseTime = getGameTime();
 
             audio.playParrySuccess();
             screenShake = 6;
             triggerHaptic([50, 40, 100]);
 
-            damageTexts.push(new DamageText(this.x - 75, this.y - 45, "⚡ CONTRA-ATAQUE PERFEITO! ⚡", "#f1c40f", 20, true));
+            damageTexts.push(new DamageText(this.x, this.y - 45, "⚡ CONTRA-ATAQUE PERFEITO! ⚡", "#f1c40f", 20, true));
             shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 140, '#f1c40f', 5));
             slashVisuals.push(new SlashEffect(this.x, this.y, Math.random() * Math.PI * 2, 140, '#f1c40f'));
             slashVisuals.push(new SlashEffect(this.x, this.y, Math.random() * Math.PI * 2, 140, '#ffffff'));
 
             const counterDmg = this.raceConfig.retaliationDmg * this.damageBoost;
-            enemies.forEach(e => {
+            const snapshot = [...enemies];
+            for (let i = 0; i < snapshot.length; i++) {
+                const e = snapshot[i];
+                if (!e || e.isDead) continue;
                 const dist = Math.hypot(e.x - this.x, e.y - this.y);
                 if (dist < this.raceConfig.retaliationRadius + e.radius) {
                     e.takeDamage(counterDmg, Math.atan2(e.y - this.y, e.x - this.x), 11, true);
                 }
-            });
+            }
             if (activeBoss) {
                 const distB = Math.hypot(activeBoss.x - this.x, activeBoss.y - this.y);
                 if (distB < this.raceConfig.retaliationRadius + activeBoss.radius) {
@@ -2526,12 +2697,15 @@ class Player {
         if (this.equippedHat === 'hat_samurai') {
             audio.playSlash();
             slashVisuals.push(new SlashEffect(this.x, this.y, Math.random() * Math.PI * 2, 130, '#f1c40f'));
-            enemies.forEach(e => {
+            const snapshot = [...enemies];
+            for (let i = 0; i < snapshot.length; i++) {
+                const e = snapshot[i];
+                if (!e || e.isDead) continue;
                 const dist = Math.hypot(e.x - this.x, e.y - this.y);
                 if (dist < 110) {
                     e.takeDamage(95 * this.damageBoost, Math.atan2(e.y - this.y, e.x - this.x), 10);
                 }
-            });
+            }
             if (activeBoss) {
                 const distB = Math.hypot(activeBoss.x - this.x, activeBoss.y - this.y);
                 if (distB < 120 + activeBoss.radius) {
@@ -2548,7 +2722,7 @@ class Player {
                 this.isMechaMode = false;
                 this.mechaCharge = 0;
                 this.radius = 18;
-                damageTexts.push(new DamageText(this.x - 55, this.y - 35, "ROBÔ DESTRUÍDO!", "#e74c3c", 17, true));
+                damageTexts.push(new DamageText(this.x, this.y - 35, "ROBÔ DESTRUÍDO!", "#e74c3c", 17, true));
                 shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 65, '#e74c3c', 3.5));
             }
         } else {
@@ -2560,12 +2734,12 @@ class Player {
             if (this.hp <= 0 && this.hasHolyRevive) {
                 this.hasHolyRevive = false;
                 this.hp = Math.round(this.maxHp * 0.7);
+                this.holyImmortalTimer = 3000;
                 this.isImmortal = true;
                 audio.playHolyChime();
                 triggerHaptic([100, 100, 200]);
-                damageTexts.push(new DamageText(this.x - 75, this.y - 40, "👼 RESSURREIÇÃO SAGRADA! 👼", "#f1c40f", 20, true));
+                damageTexts.push(new DamageText(this.x, this.y - 40, "👼 RESSURREIÇÃO SAGRADA! 👼", "#f1c40f", 20, true));
                 shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 140, '#f1c40f', 5));
-                setTimeout(() => { this.isImmortal = false; }, 3000);
             } else if (this.hp <= 0) {
                 triggerGameOver();
             }
@@ -2574,13 +2748,37 @@ class Player {
     }
 
     updateTimers(dt) {
+        if (this.isDashing) {
+            this.dashTimer -= dt * 16.667;
+            if (this.dashTimer <= 0) {
+                this.isDashing = false;
+                this.dashTimer = 0;
+            }
+        }
+
+        if (this.isAttacking) {
+            this.attackAnimTimer -= dt * 16.667;
+            if (this.attackAnimTimer <= 0) {
+                this.isAttacking = false;
+                this.attackAnimTimer = 0;
+            }
+        }
+
+        if (this.holyImmortalTimer > 0) {
+            this.holyImmortalTimer -= dt * 16.667;
+            if (this.holyImmortalTimer <= 0) {
+                this.holyImmortalTimer = 0;
+                if (!this.isVampireFrenzy) this.isImmortal = false;
+            }
+        }
+
         // Contra-Ataque Humano (Guarda ativa)
         if (this.isParrying) {
             this.parryTimer -= (dt * 16.67);
             if (this.parryTimer <= 0) {
                 this.isParrying = false;
                 this.parryTimer = 0;
-                damageTexts.push(new DamageText(this.x - 45, this.y - 25, "❌ ERROU O TEMPO!", "#95a5a6", 13));
+                damageTexts.push(new DamageText(this.x, this.y - 25, "❌ ERROU O TEMPO!", "#95a5a6", 13));
                 updateHUD();
             }
         }
@@ -2613,9 +2811,10 @@ class Player {
                 if (slashVisuals.length < 8) {
                     slashVisuals.push(new SlashEffect(undefined, undefined, undefined, 85 + Math.random() * 50, '#ff3838'));
                 }
-                for (let i = enemies.length - 1; i >= 0; i--) {
-                    const enemy = enemies[i];
-                    if (enemy) {
+                const snapshot = [...enemies];
+                for (let i = 0; i < snapshot.length; i++) {
+                    const enemy = snapshot[i];
+                    if (enemy && !enemy.isDead) {
                         enemy.takeDamage(18 * this.damageBoost, Math.random() * Math.PI * 2, 2);
                     }
                 }
@@ -2636,9 +2835,10 @@ class Player {
             if (this.frenzyTick >= 3) {
                 this.frenzyTick = 0;
                 const auraRadius = 110 * this.areaMultiplier;
-                for (let i = enemies.length - 1; i >= 0; i--) {
-                    const enemy = enemies[i];
-                    if (enemy) {
+                const snapshot = [...enemies];
+                for (let i = 0; i < snapshot.length; i++) {
+                    const enemy = snapshot[i];
+                    if (enemy && !enemy.isDead) {
                         const dist = Math.hypot(this.x - enemy.x, this.y - enemy.y);
                         if (dist < auraRadius + enemy.radius) {
                             const lethalDamage = (enemy.isElite ? 110 : 320) * this.damageBoost;
@@ -2658,7 +2858,7 @@ class Player {
             }
             if (this.vampireFrenzyTimer <= 0) {
                 this.isVampireFrenzy = false;
-                this.isImmortal = false;
+                this.isImmortal = this.holyImmortalTimer > 0;
                 this.vampireFrenzyTimer = 0;
             }
         }
@@ -2675,21 +2875,28 @@ class Player {
         this.hatPeriodicTimer += dt;
 
         // Chifres Demoníacos: Queimadura contínua em área (35 DPS)
-        if (this.equippedHat === 'hat_demon' && this.hatPeriodicTimer % 15 < dt) {
-            enemies.forEach(e => {
-                if (Math.hypot(e.x - this.x, e.y - this.y) < 100) {
-                    e.takeDamage(9 * this.damageBoost, Math.atan2(e.y - this.y, e.x - this.x), 1);
+        if (this.equippedHat === 'hat_demon') {
+            this.demonAuraTimer += dt;
+            if (this.demonAuraTimer >= 15) {
+                this.demonAuraTimer -= 15;
+                const snapshot = [...enemies];
+                for (let i = 0; i < snapshot.length; i++) {
+                    const e = snapshot[i];
+                    if (!e || e.isDead) continue;
+                    if (Math.hypot(e.x - this.x, e.y - this.y) < 100) {
+                        e.takeDamage(9 * this.damageBoost, Math.atan2(e.y - this.y, e.x - this.x), 1);
+                    }
                 }
-            });
-            if (activeBoss && Math.hypot(activeBoss.x - this.x, activeBoss.y - this.y) < 110 + activeBoss.radius) {
-                activeBoss.takeDamage(12 * this.damageBoost, Math.atan2(activeBoss.y - this.y, activeBoss.x - this.x), 1);
+                if (activeBoss && Math.hypot(activeBoss.x - this.x, activeBoss.y - this.y) < 110 + activeBoss.radius) {
+                    activeBoss.takeDamage(12 * this.damageBoost, Math.atan2(activeBoss.y - this.y, activeBoss.x - this.x), 1);
+                }
             }
         }
 
         // Chapéu Arcano Estelar: Dispara orbes cósmicos a cada 2.5s
         if (this.equippedHat === 'hat_mage' && this.hatPeriodicTimer >= 150) {
             this.hatPeriodicTimer = 0;
-            const target = activeBoss || enemies[0];
+            const target = findNearestEnemy(this.x, this.y);
             if (target) {
                 const ang = Math.atan2(target.y - this.y, target.x - this.x);
                 projectiles.push(new Projectile(this.x, this.y, ang - 0.2, 9.5, 45 * this.damageBoost, 'fireball'));
@@ -2698,22 +2905,24 @@ class Player {
             }
         }
 
-        // Bicórnio Pirata: Dispara canhão a cada 5s
+        // Bicórnio Pirata: Dispara bala de canhão explosiva a cada 5s
         if (this.equippedHat === 'hat_pirate' && this.hatPeriodicTimer >= 300) {
             this.hatPeriodicTimer = 0;
             audio.playExplosion();
-            projectiles.push(new Projectile(this.x, this.y, this.angle, 14, 140 * this.damageBoost, 'mecha_bullet', true));
+            projectiles.push(new Projectile(this.x, this.y, this.angle, 13, 140 * this.damageBoost, 'cannonball', true));
             screenShake = 3;
         }
 
         // Coroa Imperial: Raio Divino + Ouro Grátis a cada 4s
         if (this.equippedHat === 'hat_crown' && this.hatPeriodicTimer >= 240) {
             this.hatPeriodicTimer = 0;
-            playerData.coins += 5;
-            runCoinsEarned += 5;
-            savePlayerData();
-            updateCurrencyDisplays();
-            const target = activeBoss || enemies[0];
+            if (gameRunning && !gamePaused) {
+                playerData.coins += 5;
+                runCoinsEarned += 5;
+                savePlayerData();
+                updateCurrencyDisplays();
+            }
+            const target = findStrongestEnemy();
             if (target) {
                 audio.playHolyChime();
                 target.takeDamage(120 * this.damageBoost, Math.random() * Math.PI * 2, 5, true);
@@ -2775,23 +2984,14 @@ class Player {
 
         // Mira Automática para Celular (prioriza Chefão se vivo)
         if (isMobileAttacking || isMouseDown) {
-            let nearestEnemy = activeBoss;
-            let minDist = activeBoss ? Math.hypot(activeBoss.x - this.x, activeBoss.y - this.y) : 520;
-
-            if (!nearestEnemy) {
-                enemies.forEach(e => {
-                    const dist = Math.hypot(e.x - this.x, e.y - this.y);
-                    if (dist < minDist) {
-                        minDist = dist;
-                        nearestEnemy = e;
-                    }
-                });
-            }
+            const nearestEnemy = activeBoss || findNearestEnemy(this.x, this.y, 520);
 
             if (nearestEnemy) {
                 this.angle = Math.atan2(nearestEnemy.y - this.y, nearestEnemy.x - this.x);
             } else if (isMouseDown) {
                 this.angle = Math.atan2(mousePos.y - this.y, mousePos.x - this.x);
+            } else if (dx !== 0 || dy !== 0) {
+                this.angle = Math.atan2(dy, dx);
             }
         }
 
@@ -2801,8 +3001,11 @@ class Player {
     }
 
     useAbility() {
-        const now = Date.now();
-        const realCooldown = (this.isMechaMode ? 140 : this.cooldown) / this.attackSpeedBoost;
+        const now = getGameTime();
+        // Fúria Nórdica (Elmo Viking): abaixo de 40% HP dá +50% Dano e +30% Vel. Ataque
+        const vikingEnraged = (this.equippedHat === 'hat_viking' && this.hp < this.maxHp * 0.4);
+        const effectiveAtkSpeed = this.attackSpeedBoost * (vikingEnraged ? 1.3 : 1.0);
+        const realCooldown = (this.isMechaMode ? 140 : this.cooldown) / effectiveAtkSpeed;
         if (now - lastAttackTime < realCooldown) return;
 
         if (!this.isMechaMode && this.mana < this.manaCost) {
@@ -2817,7 +3020,7 @@ class Player {
         updateHUD();
 
         const isCrit = Math.random() < this.critChance;
-        let finalDamage = this.damage * this.damageBoost * (isCrit ? this.critMultiplier : 1.0);
+        let finalDamage = this.damage * this.damageBoost * (vikingEnraged ? 1.5 : 1.0) * (isCrit ? this.critMultiplier : 1.0);
         
         // Bônus de Golpe Furtivo do Capuz
         if (this.isShadowStealthed) {
@@ -2832,20 +3035,24 @@ class Player {
         if (this.type === 'vampiro') {
             audio.playSlash();
             this.isAttacking = true;
+            this.attackAnimTimer = 110;
             const baseRadius = 75;
             const attackRadius = baseRadius * this.areaMultiplier;
 
-            enemies.forEach(enemy => {
+            const snapshot = [...enemies];
+            for (let i = 0; i < snapshot.length; i++) {
+                const enemy = snapshot[i];
+                if (!enemy || enemy.isDead) continue;
                 const dist = Math.hypot(this.x - enemy.x, this.y - enemy.y);
                 if (dist < attackRadius + enemy.radius) {
                     const angle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
-                    enemy.takeDamage(finalDamage, angle, 8, isCrit);
+                    enemy.takeDamage(finalDamage, angle, 8, isCrit, true);
                     
                     const heal = Math.max(1, Math.round(finalDamage * 0.16));
                     this.hp = Math.min(this.maxHp, this.hp + heal);
                     damageTexts.push(new DamageText(this.x, this.y - 12, `+${heal} HP`, '#2ecc71', 11));
                 }
-            });
+            }
 
             if (activeBoss) {
                 const distB = Math.hypot(this.x - activeBoss.x, this.y - activeBoss.y);
@@ -2863,8 +3070,6 @@ class Player {
                     particleEffects.push(new Particle(this.x + Math.cos(this.angle) * 25, this.y + Math.sin(this.angle) * 25, '#ff1744', 3, 2.5, 10));
                 }
             }
-
-            setTimeout(() => { this.isAttacking = false; }, 110);
         }
         else if (this.isMechaMode) {
             audio.playShoot();
@@ -2888,16 +3093,20 @@ class Player {
         else if (this.type === 'guerreiro' || this.type === 'assassino') {
             audio.playSlash();
             this.isAttacking = true;
+            this.attackAnimTimer = 120;
             const baseRadius = this.type === 'assassino' ? 58 : (this.isFireMode ? 125 : 68);
             const attackRadius = baseRadius * this.areaMultiplier;
             
-            enemies.forEach(enemy => {
+            const snapshot = [...enemies];
+            for (let i = 0; i < snapshot.length; i++) {
+                const enemy = snapshot[i];
+                if (!enemy || enemy.isDead) continue;
                 const dist = Math.hypot(this.x - enemy.x, this.y - enemy.y);
                 if (dist < attackRadius + enemy.radius) {
                     const angle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
-                    enemy.takeDamage(finalDamage, angle, 9, isCrit);
+                    enemy.takeDamage(finalDamage, angle, 9, isCrit, true);
                 }
-            });
+            }
 
             if (activeBoss) {
                 const distB = Math.hypot(this.x - activeBoss.x, this.y - activeBoss.y);
@@ -2912,8 +3121,6 @@ class Player {
             if (this.extraProjectiles > 0) {
                 slashVisuals.push(new SlashEffect(this.x + Math.cos(this.angle) * 45, this.y + Math.sin(this.angle) * 45, this.angle, attackRadius * 1.2, '#f1c40f'));
             }
-
-            setTimeout(() => { this.isAttacking = false; }, 120);
         } 
         else if (this.type === 'mago') {
             audio.playShoot();
@@ -2956,7 +3163,7 @@ class Player {
     draw(targetCtx = ctx, isPreview = false) {
         // Mira Laser Cyber Visor
         if (!isPreview && this.equippedHat === 'hat_cyber_visor') {
-            const target = activeBoss || enemies[0];
+            const target = findNearestEnemy(this.x, this.y);
             if (target) {
                 targetCtx.save();
                 targetCtx.strokeStyle = 'rgba(0, 206, 201, 0.45)';
@@ -3298,13 +3505,19 @@ class Enemy {
         this.hitFlash = 0;
         this.isTrapped = false;
         this.trappedTimer = 0;
+        this.stunTimer = 0;
+        this.isDead = false;
     }
 
-    takeDamage(amount, angle, knockbackForce = 6, isCrit = false) {
+    takeDamage(amount, angle, knockbackForce = 6, isCrit = false, fromPlayerAttack = false) {
+        if (this.isDead) return;
         this.hp -= amount;
         this.hitFlash = 4;
         this.knockbackX = Math.cos(angle) * (this.isElite ? knockbackForce * 0.35 : knockbackForce);
         this.knockbackY = Math.sin(angle) * (this.isElite ? knockbackForce * 0.35 : knockbackForce);
+        if (fromPlayerAttack && player && player.equippedHat === 'hat_cyber_visor') {
+            this.stunTimer = Math.max(this.stunTimer, this.isElite ? 12 : 22);
+        }
         
         const damageColor = isCrit ? "#f1c40f" : "#ff4d4d";
         const displayTxt = isCrit ? `💥 ${Math.round(amount)}` : `${Math.round(amount)}`;
@@ -3322,6 +3535,8 @@ class Enemy {
     }
 
     die() {
+        if (this.isDead) return;
+        this.isDead = true;
         const idx = enemies.indexOf(this);
         if (idx > -1) {
             enemies.splice(idx, 1);
@@ -3339,12 +3554,15 @@ class Enemy {
                     if (shockwaveEffects.length < 10) {
                         shockwaveEffects.push(new ShockwaveEffect(this.x, this.y, 75, '#e67e22', 3.5));
                     }
-                    enemies.forEach(other => {
+                    const snapshot = [...enemies];
+                    for (let i = 0; i < snapshot.length; i++) {
+                        const other = snapshot[i];
+                        if (!other || other.isDead) continue;
                         const d = Math.hypot(this.x - other.x, this.y - other.y);
                         if (d < 75) {
                             other.takeDamage(explosionDmg, Math.atan2(other.y - this.y, other.x - this.x), 7);
                         }
-                    });
+                    }
                     if (activeBoss) {
                         if (Math.hypot(this.x - activeBoss.x, this.y - activeBoss.y) < 80 + activeBoss.radius) {
                             activeBoss.takeDamage(explosionDmg, Math.atan2(activeBoss.y - this.y, activeBoss.x - this.x), 2);
@@ -3422,13 +3640,19 @@ class Enemy {
             ctx.arc(0, 0, this.radius + 4, 0, Math.PI * 2);
             ctx.stroke();
             ctx.setLineDash([]);
+        } else if (this.stunTimer && this.stunTimer > 0) {
+            ctx.strokeStyle = '#00cec9';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius + 3, 0, Math.PI * 2);
+            ctx.stroke();
         }
 
         ctx.restore();
     }
 
     update(dt) {
-        if (!player) return;
+        if (!player || this.isDead) return;
 
         // Efeito da Prisão Arcana (Elfo): Monstros presos não se movem nem atacam
         if (this.trappedTimer && this.trappedTimer > 0) {
@@ -3436,6 +3660,12 @@ class Enemy {
             if (particleEffects.length < 35 && Math.random() < 0.25) {
                 particleEffects.push(new Particle(this.x, this.y, '#2ecc71', 2, 1.5, 8));
             }
+            return;
+        }
+
+        // Atordoamento do Visor Cyber
+        if (this.stunTimer && this.stunTimer > 0) {
+            this.stunTimer -= dt;
             return;
         }
 
@@ -3467,7 +3697,7 @@ class Enemy {
         this.y += Math.sin(angle) * this.speed * dt;
 
         if (minDist < target.radius + this.radius) {
-            const now = Date.now();
+            const now = getGameTime();
             if (now - this.lastHit > 750) {
                 this.lastHit = now;
                 if (targetType === 'player') {
@@ -3528,8 +3758,10 @@ function triggerBossEncounter() {
     if (sub) sub.innerText = `O ${activeBoss.name} entrou na arena!`;
     if (banner) {
         banner.classList.remove('hidden');
-        setTimeout(() => {
+        if (bossWarningTimeout) clearTimeout(bossWarningTimeout);
+        bossWarningTimeout = setTimeout(() => {
             banner.classList.add('hidden');
+            bossWarningTimeout = null;
         }, 2800);
     }
 
@@ -3551,8 +3783,11 @@ function triggerBossEncounter() {
 }
 
 function triggerWaveUpgrade() {
+    if (!gameRunning || isUpgradingWave) return;
     isUpgradingWave = true;
     gamePaused = true;
+    pauseGameClock();
+    resetInputState();
     audio.playLevelUp();
     triggerHaptic([40, 60, 100]);
 
@@ -3601,6 +3836,9 @@ function renderUpgradeCards() {
 }
 
 function selectUpgradeCard(card) {
+    if (!isUpgradingWave) return;
+    isUpgradingWave = false;
+
     audio.playCardSelect();
     triggerHaptic(25);
 
@@ -3619,14 +3857,22 @@ function selectUpgradeCard(card) {
     enemyHpMultiplier += 0.22;
     enemySpeedMultiplier += 0.06;
 
+    const diffEl = document.getElementById('difficulty-text');
+    if (diffEl) diffEl.innerText = waveLevel;
+
     showBannerNotification(`🌊 ONDA ${waveLevel} INICIADA! (50 Monstros + Chefão)`);
     renderActiveUpgradesHUD();
     updateHUD();
 
-    setTimeout(() => {
-        gamePaused = false;
-        isUpgradingWave = false;
-    }, 400);
+    if (cardUnpauseTimeout) clearTimeout(cardUnpauseTimeout);
+    cardUnpauseTimeout = setTimeout(() => {
+        cardUnpauseTimeout = null;
+        if (gameRunning) {
+            gamePaused = false;
+            resumeGameClock();
+            lastFrameTime = performance.now();
+        }
+    }, 350);
 }
 
 function renderActiveUpgradesHUD() {
@@ -3638,8 +3884,10 @@ function renderActiveUpgradesHUD() {
     let pauseHtml = '<strong>Melhorias Ativas:</strong><br>';
 
     if (!player || Object.keys(player.acquiredUpgrades).length === 0) {
+        bar.classList.add('hidden');
         pauseHtml += 'Nenhuma melhoria ainda.';
     } else {
+        bar.classList.remove('hidden');
         Object.keys(player.acquiredUpgrades).forEach(cardId => {
             const card = UPGRADE_CARDS_POOL.find(c => c.id === cardId);
             const count = player.acquiredUpgrades[cardId];
@@ -3661,8 +3909,10 @@ function showBannerNotification(text) {
     if (!banner) return;
     banner.innerText = text;
     banner.classList.remove('hidden');
-    setTimeout(() => {
+    if (bannerTimeout) clearTimeout(bannerTimeout);
+    bannerTimeout = setTimeout(() => {
         banner.classList.add('hidden');
+        bannerTimeout = null;
     }, 2600);
 }
 
@@ -3773,8 +4023,9 @@ function buyHat(hatId, price) {
         triggerHaptic(20);
         savePlayerData();
         renderShopHats();
+        showToast("Chapéu desbloqueado e equipado!");
     } else {
-        alert("Moedas insuficientes! Derrote monstros e chefões para coletar mais ouro.");
+        showToast("🪙 Moedas insuficientes! Derrote monstros e chefões para ganhar mais.");
     }
 }
 
@@ -3803,19 +4054,12 @@ function selectRace(raceKey) {
     renderLobbyPreview();
 }
 
-function renderLobbyPreview() {
-    const pCanvas = document.getElementById('previewCanvas');
-    if (!pCanvas) return;
-    const pCtx = pCanvas.getContext('2d');
-    pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+let lastPreviewStateKey = '';
 
-    const tempPlayer = new Player(playerData.selectedClass);
-    tempPlayer.x = pCanvas.width / 2;
-    tempPlayer.y = pCanvas.height / 2;
-    tempPlayer.angle = previewRotation;
-    tempPlayer.equippedHat = playerData.equippedHat;
-
-    tempPlayer.draw(pCtx, true);
+function updateLobbyPreviewInfo(tempPlayer) {
+    const stateKey = `${playerData.selectedClass}|${playerData.selectedRace}|${playerData.equippedHat}`;
+    if (stateKey === lastPreviewStateKey) return;
+    lastPreviewStateKey = stateKey;
 
     const raceBadge = document.getElementById('preview-race-badge');
     const badge = document.getElementById('preview-class-badge');
@@ -3839,6 +4083,22 @@ function renderLobbyPreview() {
         document.querySelectorAll('.race-card').forEach(c => c.classList.remove('active'));
         activeRaceCard.classList.add('active');
     }
+}
+
+function renderLobbyPreview() {
+    const pCanvas = document.getElementById('previewCanvas');
+    if (!pCanvas) return;
+    const pCtx = pCanvas.getContext('2d');
+    pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+
+    const tempPlayer = new Player(playerData.selectedClass);
+    tempPlayer.x = pCanvas.width / 2;
+    tempPlayer.y = pCanvas.height / 2;
+    tempPlayer.angle = previewRotation;
+    tempPlayer.equippedHat = playerData.equippedHat;
+
+    tempPlayer.draw(pCtx, true);
+    updateLobbyPreviewInfo(tempPlayer);
 }
 
 function renderShopPreviewCanvas(previewHat) {
@@ -3883,11 +4143,40 @@ function hideStatsModal() { document.getElementById('stats-modal').classList.add
 function showControlsModal() { document.getElementById('controls-modal').classList.remove('hidden'); }
 function hideControlsModal() { document.getElementById('controls-modal').classList.add('hidden'); }
 
+function updateAudioButtons() {
+    const btn = document.getElementById('audio-toggle-btn');
+    if (btn) btn.innerText = audio.enabled ? "🔊 Som: ON" : "🔇 Som: OFF";
+    const pauseBtn = document.getElementById('pause-audio-btn');
+    if (pauseBtn) pauseBtn.innerText = audio.enabled ? "🔊 Som: ON" : "🔇 Som: OFF";
+    const hudBtn = document.getElementById('hud-audio-btn');
+    if (hudBtn) hudBtn.innerText = audio.enabled ? "🔊" : "🔇";
+}
+
 function toggleAudio() {
     audio.init();
     audio.enabled = !audio.enabled;
-    const btn = document.getElementById('audio-toggle-btn');
-    if (btn) btn.innerText = audio.enabled ? "🔊 Som: ON" : "🔇 Som: OFF";
+    updateAudioButtons();
+}
+
+function resetInputState() {
+    joystickActive = false;
+    joystickTouchId = null;
+    joystickVector = { x: 0, y: 0 };
+    isMobileAttacking = false;
+    isMouseDown = false;
+    keys = {};
+
+    if (typeof document !== 'undefined') {
+        const joystickStick = document.getElementById('joystick-stick');
+        const joystickBase = document.getElementById('joystick-base');
+        if (joystickStick) joystickStick.style.transform = 'translate3d(0px, 0px, 0px)';
+        if (joystickBase) {
+            joystickBase.style.left = '';
+            joystickBase.style.bottom = '';
+            joystickBase.classList.remove('active');
+        }
+        document.querySelectorAll('.mobile-btn.pressed').forEach(b => b.classList.remove('pressed'));
+    }
 }
 
 function togglePauseGame() {
@@ -3895,10 +4184,13 @@ function togglePauseGame() {
     gamePaused = !gamePaused;
     const pauseModal = document.getElementById('pause-modal');
     if (gamePaused) {
+        pauseGameClock();
+        resetInputState();
         renderActiveUpgradesHUD();
         if (pauseModal) pauseModal.classList.remove('hidden');
     } else {
         if (pauseModal) pauseModal.classList.add('hidden');
+        resumeGameClock();
         lastFrameTime = performance.now();
     }
 }
@@ -3906,7 +4198,12 @@ function togglePauseGame() {
 function startGameWithClass(classKey) {
     audio.init();
     resizeGame();
-    playerData.selectedClass = classKey;
+    resetGameClock();
+    resetInputState();
+    if (bossDieUpgradeTimer) { clearTimeout(bossDieUpgradeTimer); bossDieUpgradeTimer = null; }
+    if (cardUnpauseTimeout) { clearTimeout(cardUnpauseTimeout); cardUnpauseTimeout = null; }
+
+    playerData.selectedClass = CLASSES[classKey] ? classKey : 'guerreiro';
     savePlayerData();
 
     document.getElementById('class-select-screen').classList.add('hidden');
@@ -3914,7 +4211,7 @@ function startGameWithClass(classKey) {
     document.getElementById('controls-hint').classList.remove('hidden');
     document.getElementById('mobile-controls').classList.remove('hidden');
 
-    player = new Player(classKey);
+    player = new Player(playerData.selectedClass);
     const avatar = document.getElementById('hud-avatar-icon');
     if (avatar) avatar.innerText = player.classIcon;
 
@@ -3924,6 +4221,10 @@ function startGameWithClass(classKey) {
     waveEnemiesKilled = 0;
     runCoinsEarned = 0;
     elapsedSeconds = 0;
+    lastAttackTime = 0;
+    lastHudSyncTime = 0;
+    const diffEl = document.getElementById('difficulty-text');
+    if (diffEl) diffEl.innerText = waveLevel;
     
     activeBoss = null;
     bossProjectiles = [];
@@ -3978,8 +4279,14 @@ function startGameWithClass(classKey) {
 
 function triggerGameOver() {
     gameRunning = false;
+    gamePaused = false;
+    isUpgradingWave = false;
+    resetGameClock();
+    resetInputState();
     clearInterval(spawnInterval);
     clearInterval(timerInterval);
+    if (bossDieUpgradeTimer) { clearTimeout(bossDieUpgradeTimer); bossDieUpgradeTimer = null; }
+    if (cardUnpauseTimeout) { clearTimeout(cardUnpauseTimeout); cardUnpauseTimeout = null; }
 
     audio.playGameOver();
     triggerHaptic([50, 50, 150]);
@@ -3999,6 +4306,9 @@ function triggerGameOver() {
 
     document.getElementById('hud').classList.add('hidden');
     document.getElementById('mobile-controls').classList.add('hidden');
+    document.getElementById('controls-hint').classList.add('hidden');
+    const upgradesBar = document.getElementById('active-upgrades-bar');
+    if (upgradesBar) upgradesBar.classList.add('hidden');
     const bossBar = document.getElementById('boss-hud-bar');
     if (bossBar) bossBar.classList.add('hidden');
     const warning = document.getElementById('boss-warning-banner');
@@ -4016,14 +4326,23 @@ function goToLobbyFromGame() {
     gameRunning = false;
     gamePaused = false;
     isUpgradingWave = false;
+    resetGameClock();
+    resetInputState();
     clearInterval(spawnInterval);
     clearInterval(timerInterval);
+    if (bossDieUpgradeTimer) { clearTimeout(bossDieUpgradeTimer); bossDieUpgradeTimer = null; }
+    if (cardUnpauseTimeout) { clearTimeout(cardUnpauseTimeout); cardUnpauseTimeout = null; }
 
     document.getElementById('upgrade-cards-modal').classList.add('hidden');
     document.getElementById('pause-modal').classList.add('hidden');
     document.getElementById('game-over-screen').classList.add('hidden');
     document.getElementById('hud').classList.add('hidden');
     document.getElementById('mobile-controls').classList.add('hidden');
+    document.getElementById('controls-hint').classList.add('hidden');
+    const upgradesBar = document.getElementById('active-upgrades-bar');
+    if (upgradesBar) upgradesBar.classList.add('hidden');
+    const banner = document.getElementById('banner-notification');
+    if (banner) banner.classList.add('hidden');
     const bossBar = document.getElementById('boss-hud-bar');
     if (bossBar) bossBar.classList.add('hidden');
     const warning = document.getElementById('boss-warning-banner');
@@ -4148,7 +4467,7 @@ function updateHUD() {
 
         if (btnRacial && racialIcon && racialLabel && racialCdOverlay && player.raceConfig) {
             racialIcon.innerText = player.raceConfig.abilityIcon;
-            const now = Date.now();
+            const now = getGameTime();
             const cd = player.currentRacialCooldown || player.racialCooldown;
             const remainingMs = Math.max(0, cd - (now - player.lastRacialUseTime));
 
@@ -4206,20 +4525,43 @@ function initTouchControls() {
     const btnAttack = document.getElementById('btn-attack');
     const btnDash = document.getElementById('btn-dash');
     const btnSpecial = document.getElementById('btn-special');
+    const btnRacial = document.getElementById('btn-racial');
 
     if (!joystickZone || !joystickBase || !joystickStick) return;
+
+    let attackTouchId = null;
+    let dashTouchId = null;
+    let specialTouchId = null;
+    let racialTouchId = null;
 
     joystickZone.addEventListener('touchstart', (e) => {
         e.preventDefault();
         audio.init();
+        if (joystickActive) return;
+
         const touch = e.changedTouches[0];
+        if (!touch) return;
         joystickTouchId = touch.identifier;
         joystickActive = true;
 
-        const rect = joystickBase.getBoundingClientRect();
+        const zoneRect = joystickZone.getBoundingClientRect();
+        const baseW = joystickBase.offsetWidth || 112;
+        const baseH = joystickBase.offsetHeight || 112;
+        const halfW = baseW / 2;
+        const halfH = baseH / 2;
+
+        const relX = touch.clientX - zoneRect.left;
+        const relY = touch.clientY - zoneRect.top;
+        const clampedX = Math.max(halfW, Math.min(zoneRect.width - halfW, relX));
+        const clampedY = Math.max(halfH, Math.min(zoneRect.height - halfH, relY));
+
+        joystickBase.style.left = `${clampedX - halfW}px`;
+        joystickBase.style.bottom = `${zoneRect.height - clampedY - halfH}px`;
+        joystickBase.classList.add('active');
+
         joystickCenter = {
-            x: rect.left + rect.width / 2,
-            y: rect.top + rect.height / 2
+            x: zoneRect.left + clampedX,
+            y: zoneRect.top + clampedY
         };
 
         updateJoystickPosition(touch.clientX, touch.clientY);
@@ -4238,12 +4580,16 @@ function initTouchControls() {
     }, { passive: false });
 
     const endJoystick = (e) => {
+        if (!joystickActive) return;
         for (let i = 0; i < e.changedTouches.length; i++) {
             if (e.changedTouches[i].identifier === joystickTouchId) {
                 joystickActive = false;
                 joystickTouchId = null;
                 joystickVector = { x: 0, y: 0 };
                 joystickStick.style.transform = `translate3d(0px, 0px, 0px)`;
+                joystickBase.style.left = '';
+                joystickBase.style.bottom = '';
+                joystickBase.classList.remove('active');
                 break;
             }
         }
@@ -4274,6 +4620,8 @@ function initTouchControls() {
         btnAttack.addEventListener('touchstart', (e) => {
             e.preventDefault();
             audio.init();
+            const touch = e.changedTouches[0];
+            if (touch && attackTouchId === null) attackTouchId = touch.identifier;
             isMobileAttacking = true;
             btnAttack.classList.add('pressed');
             triggerHaptic(15);
@@ -4282,8 +4630,14 @@ function initTouchControls() {
 
         const endAttack = (e) => {
             e.preventDefault();
-            isMobileAttacking = false;
-            btnAttack.classList.remove('pressed');
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (attackTouchId === null || e.changedTouches[i].identifier === attackTouchId) {
+                    attackTouchId = null;
+                    isMobileAttacking = false;
+                    btnAttack.classList.remove('pressed');
+                    break;
+                }
+            }
         };
         btnAttack.addEventListener('touchend', endAttack, { passive: false });
         btnAttack.addEventListener('touchcancel', endAttack, { passive: false });
@@ -4294,13 +4648,21 @@ function initTouchControls() {
         btnDash.addEventListener('touchstart', (e) => {
             e.preventDefault();
             audio.init();
+            const touch = e.changedTouches[0];
+            if (touch) dashTouchId = touch.identifier;
             btnDash.classList.add('pressed');
             if (player && gameRunning && !gamePaused) player.dash();
         }, { passive: false });
 
         const endDash = (e) => {
             e.preventDefault();
-            btnDash.classList.remove('pressed');
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (dashTouchId === null || e.changedTouches[i].identifier === dashTouchId) {
+                    dashTouchId = null;
+                    btnDash.classList.remove('pressed');
+                    break;
+                }
+            }
         };
         btnDash.addEventListener('touchend', endDash, { passive: false });
         btnDash.addEventListener('touchcancel', endDash, { passive: false });
@@ -4311,24 +4673,33 @@ function initTouchControls() {
         btnSpecial.addEventListener('touchstart', (e) => {
             e.preventDefault();
             audio.init();
+            const touch = e.changedTouches[0];
+            if (touch) specialTouchId = touch.identifier;
             btnSpecial.classList.add('pressed');
             if (player && gameRunning && !gamePaused) player.triggerSpecialAbility();
         }, { passive: false });
 
         const endSpecial = (e) => {
             e.preventDefault();
-            btnSpecial.classList.remove('pressed');
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (specialTouchId === null || e.changedTouches[i].identifier === specialTouchId) {
+                    specialTouchId = null;
+                    btnSpecial.classList.remove('pressed');
+                    break;
+                }
+            }
         };
         btnSpecial.addEventListener('touchend', endSpecial, { passive: false });
         btnSpecial.addEventListener('touchcancel', endSpecial, { passive: false });
     }
 
     // BOTÃO DE HABILIDADE RACIAL TOUCH
-    const btnRacial = document.getElementById('btn-racial');
     if (btnRacial) {
         btnRacial.addEventListener('touchstart', (e) => {
             e.preventDefault();
             audio.init();
+            const touch = e.changedTouches[0];
+            if (touch) racialTouchId = touch.identifier;
             btnRacial.classList.add('pressed');
             triggerHaptic(20);
             if (player && gameRunning && !gamePaused) player.useRacialAbility();
@@ -4336,7 +4707,13 @@ function initTouchControls() {
 
         const endRacial = (e) => {
             e.preventDefault();
-            btnRacial.classList.remove('pressed');
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (racialTouchId === null || e.changedTouches[i].identifier === racialTouchId) {
+                    racialTouchId = null;
+                    btnRacial.classList.remove('pressed');
+                    break;
+                }
+            }
         };
         btnRacial.addEventListener('touchend', endRacial, { passive: false });
         btnRacial.addEventListener('touchcancel', endRacial, { passive: false });
@@ -4346,8 +4723,9 @@ function initTouchControls() {
 // TOQUE DIRETO NO CANVÁS (MIRA OU DISPARO DIRETO)
 canvas.addEventListener('touchstart', (e) => {
     audio.init();
-    if (gameRunning && !gamePaused && e.touches.length > 0) {
-        const touch = e.touches[0];
+    if (e.target !== canvas) return;
+    if (gameRunning && !gamePaused && e.changedTouches.length > 0) {
+        const touch = e.changedTouches[0];
         mousePos.x = touch.clientX;
         mousePos.y = touch.clientY;
         if (player && !isMobileAttacking) {
@@ -4398,11 +4776,16 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => { keys[e.key] = false; });
 
-// PAUSA AUTOMÁTICA AO MINIMIZAR / MUDAR DE ABA
+// PAUSA AUTOMÁTICA AO MINIMIZAR / MUDAR DE ABA / PERDER FOCO
 document.addEventListener('visibilitychange', () => {
     if (document.hidden && gameRunning && !gamePaused && !isUpgradingWave) {
         togglePauseGame();
+    } else if (document.hidden) {
+        resetInputState();
     }
+});
+window.addEventListener('blur', () => {
+    resetInputState();
 });
 
 /* ----------------------------------------------------
@@ -4541,14 +4924,18 @@ function gameLoop(currentTime) {
 
         // Sombras do Mago
         for (let i = shadowMinions.length - 1; i >= 0; i--) {
-            shadowMinions[i].update(dt);
-            shadowMinions[i].draw();
+            const sm = shadowMinions[i];
+            if (!sm) continue;
+            sm.update(dt);
+            if (sm.hp > 0 && shadowMinions.includes(sm)) sm.draw();
         }
 
-        // Inimigos Normais
-        for (let i = 0; i < enemies.length; i++) {
-            enemies[i].update(dt);
-            enemies[i].draw();
+        // Inimigos Normais (iteração reversa segura contra splice em explosões/creepers)
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const enemy = enemies[i];
+            if (!enemy) continue;
+            enemy.update(dt);
+            if (!enemy.isDead && enemies.includes(enemy)) enemy.draw();
         }
 
         // Chefão Épico
@@ -4578,6 +4965,12 @@ function gameLoop(currentTime) {
         }
 
         ctx.restore();
+
+        // Sincroniza barras de Mana, Cooldown Racial e Especiais em tempo real (~12x/s)
+        if (currentTime - lastHudSyncTime >= 80) {
+            lastHudSyncTime = currentTime;
+            updateHUD();
+        }
     }
 
     requestAnimationFrame(gameLoop);
@@ -4590,6 +4983,8 @@ window.addEventListener('DOMContentLoaded', () => {
     loadSavedData();
     resizeGame();
     initTouchControls();
+    updateFullscreenButtonsVisibility();
+    updateAudioButtons();
     renderLobbyPreview();
     
     // Desbloqueia o áudio no primeiro toque em qualquer lugar
