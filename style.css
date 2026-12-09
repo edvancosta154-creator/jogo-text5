@@ -515,8 +515,14 @@ p, li {
 }
 .class-card:active { transform: scale(0.96); border-color: var(--cyan-bright); }
 .class-card.vampire-card { border-color: #ff1744; }
+.class-card.paladino-card { border-color: #f1c40f; }
+.class-card.necromante-card { border-color: #00e676; }
+.class-card.samurai-card { border-color: #00cec9; }
 .class-card h3 { color: var(--cyan-bright); margin-bottom: 2px; font-size: 0.9rem; }
 .vampire-title { color: #ff5252 !important; }
+.paladino-title { color: #f1c40f !important; }
+.necromante-title { color: #00e676 !important; }
+.samurai-title { color: #00cec9 !important; }
 .class-badge { font-size: 1.4rem; margin-bottom: 2px; }
 .class-stats { 
     font-size: 0.65rem; 
@@ -541,6 +547,21 @@ p, li {
     color: #ff5252; 
     background: rgba(255, 23, 68, 0.12); 
     border-color: #ff1744; 
+}
+.class-special.paladino-special {
+    color: #ffe082;
+    background: rgba(241, 196, 15, 0.14);
+    border-color: #f1c40f;
+}
+.class-special.necromante-special {
+    color: #69f0ae;
+    background: rgba(0, 230, 118, 0.12);
+    border-color: #00e676;
+}
+.class-special.samurai-special {
+    color: #80f9ff;
+    background: rgba(0, 206, 201, 0.12);
+    border-color: #00cec9;
 }
 
 .class-footer-hint {
@@ -1493,6 +1514,16 @@ p, li {
     box-shadow: 0 0 16px rgba(230, 126, 34, 0.55);
 }
 
+#race-card-celestial.active {
+    border-color: #f1c40f;
+    box-shadow: 0 0 16px rgba(241, 196, 15, 0.6);
+}
+
+#race-card-ciborgue.active {
+    border-color: #00e5ff;
+    box-shadow: 0 0 16px rgba(0, 229, 255, 0.55);
+}
+
 .race-card-header {
     display: flex;
     align-items: center;
@@ -1634,4 +1665,153 @@ p, li {
     color: #66fcf1;
     display: block;
     margin-bottom: 2px;
+}
+
+/* ----------------------------------------------------
+   CUTSCENES CINEMÁTICAS DE ATAQUE (ANIME CUT-IN)
+---------------------------------------------------- */
+.attack-cutscene-overlay {
+    --cutscene-color: #f1c40f;
+    position: absolute;
+    inset: 0;
+    z-index: 32;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    overflow: hidden;
+    background: radial-gradient(circle at center, transparent 22%, rgba(5, 8, 14, 0.72) 100%);
+    opacity: 1;
+    transition: opacity 0.16s ease-out;
+}
+
+.cutscene-bar {
+    width: 100%;
+    height: clamp(24px, 6dvh, 52px);
+    background: #04060a;
+    border-color: var(--cutscene-color);
+    box-shadow: 0 0 22px rgba(0, 0, 0, 0.9);
+    transform: translate3d(0, 0, 0);
+}
+
+.cutscene-bar-top {
+    border-bottom: 2px solid var(--cutscene-color);
+    @media (prefers-reduced-motion: no-preference) {
+        animation: cutsceneBarTopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+}
+
+.cutscene-bar-bottom {
+    border-top: 2px solid var(--cutscene-color);
+    @media (prefers-reduced-motion: no-preference) {
+        animation: cutsceneBarBottomIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+}
+
+.cutscene-speedlines {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+        -12deg,
+        transparent 0px,
+        transparent 18px,
+        rgba(255, 255, 255, 0.045) 18px,
+        rgba(255, 255, 255, 0.045) 21px
+    );
+    opacity: 0.7;
+    @media (prefers-reduced-motion: no-preference) {
+        animation: cutsceneSpeedSweep 0.45s linear infinite;
+    }
+}
+
+.cutscene-banner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: min(92vw, 520px);
+    padding: 12px 18px;
+    background: linear-gradient(110deg, rgba(8, 12, 20, 0.94) 0%, rgba(20, 28, 42, 0.92) 70%, rgba(8, 12, 20, 0.85) 100%);
+    border-top: 2px solid var(--cutscene-color);
+    border-bottom: 2px solid var(--cutscene-color);
+    border-left: 6px solid var(--cutscene-color);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.85), 0 0 24px color-mix(in srgb, var(--cutscene-color) 45%, transparent);
+    transform: skewX(-8deg) translate3d(0, 0, 0);
+    @media (prefers-reduced-motion: no-preference) {
+        animation: cutsceneBannerSlide 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+}
+
+.cutscene-emblem {
+    font-size: clamp(2rem, 6vw, 2.7rem);
+    width: clamp(50px, 12vw, 64px);
+    height: clamp(50px, 12vw, 64px);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.65);
+    border: 2px solid var(--cutscene-color);
+    box-shadow: 0 0 18px var(--cutscene-color);
+    transform: skewX(8deg);
+}
+
+.cutscene-text-group {
+    transform: skewX(8deg);
+    min-width: 0;
+    flex: 1;
+}
+
+.cutscene-tag {
+    display: inline-block;
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: #0b0c10;
+    background: var(--cutscene-color);
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 3px;
+}
+
+.cutscene-title {
+    font-size: clamp(1.05rem, 4.2vw, 1.55rem);
+    font-weight: 900;
+    color: #ffffff;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    text-shadow: 0 0 14px var(--cutscene-color);
+    line-height: 1.15;
+}
+
+.cutscene-subtitle {
+    font-size: clamp(0.68rem, 2.4vw, 0.8rem);
+    color: var(--text-light);
+    font-weight: 600;
+    margin-top: 2px;
+}
+
+@keyframes cutsceneBarTopIn {
+    0% { transform: translate3d(0, -100%, 0); }
+    100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes cutsceneBarBottomIn {
+    0% { transform: translate3d(0, 100%, 0); }
+    100% { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes cutsceneSpeedSweep {
+    0% { transform: translate3d(-24px, 0, 0); }
+    100% { transform: translate3d(24px, 0, 0); }
+}
+
+@keyframes cutsceneBannerSlide {
+    0% { opacity: 0; transform: skewX(-8deg) translate3d(-45vw, 0, 0) scale(0.92); }
+    28% { opacity: 1; transform: skewX(-8deg) translate3d(0, 0, 0) scale(1.03); }
+    85% { opacity: 1; transform: skewX(-8deg) translate3d(0, 0, 0) scale(1); }
+    100% { opacity: 0.96; transform: skewX(-8deg) translate3d(8px, 0, 0) scale(1); }
 }
