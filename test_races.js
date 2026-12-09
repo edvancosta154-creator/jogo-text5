@@ -16,7 +16,7 @@ global.document = {
             id,
             innerText: '',
             innerHTML: '',
-            style: {},
+            style: { setProperty: () => {} },
             classList: {
                 add: () => {},
                 remove: () => {},
@@ -80,13 +80,16 @@ function assert(condition, message) {
     }
 }
 
-// TESTE 1: Definições de Raças
+// TESTE 1: Definições de Raças e Classes
 assert(typeof RACES === 'object', "Objeto RACES está definido");
-assert(Object.keys(RACES).length === 4, "Existem exatamente 4 raças definidas (Humano, Elfo, Vampiro, Demônio)");
+assert(Object.keys(RACES).length === 6, "Existem exatamente 6 raças definidas (Humano, Elfo, Vampiro, Demônio, Celestial, Ciborgue)");
 assert(RACES.humano && RACES.humano.abilityName === 'Contra-ataque', "Humano possui habilidade Contra-ataque");
 assert(RACES.elfo && RACES.elfo.abilityName === 'Prisão Arcana', "Elfo possui habilidade Prisão Arcana");
 assert(RACES.vampiro && RACES.vampiro.abilityName === 'Passo das Sombras', "Vampiro possui habilidade Passo das Sombras");
 assert(RACES.demonio && RACES.demonio.abilityName === 'Fenda Infernal', "Demônio possui habilidade Fenda Infernal");
+assert(RACES.celestial && RACES.celestial.abilityName === 'Julgamento Divino', "Celestial possui habilidade Julgamento Divino");
+assert(RACES.ciborgue && RACES.ciborgue.abilityName === 'Pulso EMP', "Ciborgue possui habilidade Pulso EMP");
+assert(Object.keys(CLASSES).length === 8, "Existem exatamente 8 classes definidas (incluindo Paladino, Necromante e Samurai)");
 
 // TESTE 2: Inicialização de Jogador Humano e Contra-Ataque com Sucesso
 selectRace('humano');
@@ -228,6 +231,67 @@ let assassin = new Player('assassino');
 assassin.assassinCharge = 100;
 assassin.triggerSpecialAbility();
 assert(assassin.isThousandSlashes === true, "Especial 1000 Cortes do Assassino continua funcionando 100%");
+
+// TESTE 8: Novas Raças (Celestial e Ciborgue)
+selectRace('celestial');
+let celPlayer = new Player('paladino');
+player = celPlayer;
+celPlayer.hp = 100;
+celPlayer.x = 200;
+celPlayer.y = 200;
+divineBeams = [];
+let celEnemy = new Enemy();
+celEnemy.x = 240;
+celEnemy.y = 200;
+enemies = [celEnemy];
+const celEnemyHpBefore = celEnemy.hp;
+celPlayer.useRacialAbility();
+assert(divineBeams.length === 1, "Celestial invocou Pilar de Luz do Julgamento Divino");
+assert(celEnemy.hp < celEnemyHpBefore, "Julgamento Divino causou dano ao inimigo");
+assert(celPlayer.hp > 100, "Julgamento Divino curou o herói");
+assert(cutsceneActive === true, "Cutscene de ataque ativada pelo Julgamento Divino");
+endAttackCutscene();
+
+selectRace('ciborgue');
+let cybPlayer = new Player('samurai');
+player = cybPlayer;
+cybPlayer.x = 200;
+cybPlayer.y = 200;
+let cybEnemy = new Enemy();
+cybEnemy.hp = 500;
+cybEnemy.maxHp = 500;
+cybEnemy.x = 260;
+cybEnemy.y = 200;
+enemies = [cybEnemy];
+bossProjectiles = [new BossProjectile(240, 200, 0, 3, 20)];
+const cybEnemyHpBefore = cybEnemy.hp;
+cybPlayer.useRacialAbility();
+assert(bossProjectiles.length === 0, "Pulso EMP do Ciborgue destruiu projéteis do chefão na área");
+assert(cybEnemy.hp < cybEnemyHpBefore && cybEnemy.stunTimer > 0, "Pulso EMP causou dano e paralisou inimigo");
+
+// TESTE 9: Novas Classes (Paladino, Necromante, Samurai) e Cutscenes
+let paladin = new Player('paladino');
+paladin.paladinCharge = 100;
+paladin.triggerSpecialAbility();
+assert(paladin.isPaladinAegis === true, "Especial Bastião Solar do Paladino ativado com sucesso");
+assert(cutsceneActive === true && cutsceneData.title.includes('ÉGIDE'), "Cutscene do Paladino exibida corretamente");
+endAttackCutscene();
+
+let necro = new Player('necromante');
+necro.necroCharge = 100;
+necro.triggerSpecialAbility();
+assert(shadowMinions.length === 3 && shadowMinions[0].variant === 'skeleton', "Especial Legião dos Mortos do Necromante invocou 3 Cavaleiros Esqueletos");
+endAttackCutscene();
+
+let sam = new Player('samurai');
+sam.samuraiCharge = 100;
+sam.triggerSpecialAbility();
+assert(sam.isDragonStorm === true, "Especial Tempestade do Dragão do Samurai ativado com sucesso");
+projectiles = [];
+lastAttackTime = 0;
+sam.useAbility();
+assert(projectiles.length === 3 && projectiles[0].type === 'wind_slash', "Samurai em Tempestade do Dragão dispara 3 ondas cortantes");
+endAttackCutscene();
 
 console.log(`\n=== RESULTADO DOS TESTES: ${passedTests}/${totalTests} PASSARAM ===`);
 if (passedTests === totalTests) {
