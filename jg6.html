@@ -10,24 +10,6 @@
     <meta name="theme-color" content="#0b0c10">
     <title>RPG 2D - Arena dos Campeões (Mobile)</title>
     <link rel="stylesheet" href="style.css">
-    <style>
-        /* Cores das novas classes */
-        .paladin-card  { border-color: #f9e79f; }
-        .paladin-title { color: #f9e79f; }
-        .paladin-special { border-color: rgba(249,231,159,0.5); color: #fcf3cf; }
-
-        .necro-card  { border-color: #58d68d; }
-        .necro-title { color: #58d68d; }
-        .necro-special { border-color: rgba(88,214,141,0.5); color: #d5f5e3; }
-
-        .monk-card  { border-color: #00cec9; }
-        .monk-title { color: #00cec9; }
-        .monk-special { border-color: rgba(0,206,201,0.5); color: #c8fbf9; }
-
-        .berserk-card  { border-color: #e74c3c; }
-        .berserk-title { color: #e74c3c; }
-        .berserk-special { border-color: rgba(231,76,60,0.5); color: #fadbd8; }
-    </style>
 </head>
 <body>
 
@@ -43,6 +25,7 @@
                     </div>
                     <div class="top-btn-group">
                         <button class="icon-btn" id="audio-toggle-btn" onclick="toggleAudio()" aria-label="Alternar som">🔊 Som: ON</button>
+                        <button class="icon-btn" id="cutscenes-toggle-btn" onclick="toggleCutscenes()" aria-label="Alternar cutscenes">🎬 Cutscenes: ON</button>
                         <button class="icon-btn" id="lobby-fullscreen-btn" onclick="toggleFullscreen()" aria-label="Tela cheia">⛶ Tela Cheia</button>
                         <button class="icon-btn" onclick="showStatsModal()" aria-label="Ver recordes">🏆 Recordes</button>
                     </div>
@@ -203,72 +186,37 @@
                         </div>
                     </div>
 
-                    <!-- NOVAS RAÇAS -->
-                    <div class="race-card" id="race-card-anao" onclick="selectRace('anao')">
+                    <div class="race-card" id="race-card-celestial" onclick="selectRace('celestial')">
                         <div class="race-card-header">
-                            <span class="race-card-icon">⛏️</span>
+                            <span class="race-card-icon">😇</span>
                             <div class="race-card-title-group">
-                                <h3>Anão</h3>
-                                <span class="race-ability-name">🪨 Pele de Pedra</span>
+                                <h3>Celestial</h3>
+                                <span class="race-ability-name">🌩️ Julgamento Divino</span>
                             </div>
-                            <span class="race-cd-tag">⏱️ 9.0s Recarga</span>
+                            <span class="race-cd-tag">⏱️ 7.0s Recarga</span>
                         </div>
-                        <p class="race-card-desc"><strong>Forja da Montanha:</strong> Pisa o chão causando dano em área e endurece a pele, recebendo -60% de dano por 3.5s!</p>
+                        <p class="race-card-desc"><strong>Ira Sagrada:</strong> Invoca um pilar de luz celestial dos céus no inimigo mais próximo, causando dano sagrado em área, atordoando sobreviventes e curando 15% do HP!</p>
                         <div class="race-card-perks">
-                            <span class="race-tag-perk">🪨 -60% Dano Recebido</span>
-                            <span class="race-tag-perk">💥 Pisão em Área</span>
-                            <span class="race-tag-perk">⏱️ Duração 3.5s</span>
+                            <span class="race-tag-perk">✨ Pilar Celestial</span>
+                            <span class="race-tag-perk">💚 Cura 15% HP</span>
+                            <span class="race-tag-perk">⚡ Atordoa Área</span>
                         </div>
                     </div>
 
-                    <div class="race-card" id="race-card-orc" onclick="selectRace('orc')">
+                    <div class="race-card" id="race-card-ciborgue" onclick="selectRace('ciborgue')">
                         <div class="race-card-header">
-                            <span class="race-card-icon">👹</span>
+                            <span class="race-card-icon">🤖</span>
                             <div class="race-card-title-group">
-                                <h3>Orc</h3>
-                                <span class="race-ability-name">💢 Fúria Selvagem</span>
+                                <h3>Ciborgue</h3>
+                                <span class="race-ability-name">⚡ Pulso EMP</span>
                             </div>
-                            <span class="race-cd-tag">⏱️ 10.0s Recarga</span>
+                            <span class="race-cd-tag">⏱️ 6.5s Recarga</span>
                         </div>
-                        <p class="race-card-desc"><strong>Sangue de Guerra:</strong> Entra em fúria por 5s, ganhando +40% de dano, +35% de velocidade de ataque e +20% de velocidade de movimento!</p>
+                        <p class="race-card-desc"><strong>Sobrecarga Tática:</strong> Emite um pulso eletromagnético de 360° (175px) que neutraliza projéteis do chefão, causa dano elétrico e paralisa monstros por 1.6s!</p>
                         <div class="race-card-perks">
-                            <span class="race-tag-perk">⚔️ +40% Dano</span>
-                            <span class="race-tag-perk">⚡ +35% Vel. Ataque</span>
-                            <span class="race-tag-perk">🏃 +20% Movimento</span>
-                        </div>
-                    </div>
-
-                    <div class="race-card" id="race-card-anjo" onclick="selectRace('anjo')">
-                        <div class="race-card-header">
-                            <span class="race-card-icon">👼</span>
-                            <div class="race-card-title-group">
-                                <h3>Anjo</h3>
-                                <span class="race-ability-name">✨ Luz Divina</span>
-                            </div>
-                            <span class="race-cd-tag">⏱️ 8.5s Recarga</span>
-                        </div>
-                        <p class="race-card-desc"><strong>Bênção Celestial:</strong> Libera uma explosão sagrada que fere os inimigos próximos e cura 25% da sua vida máxima!</p>
-                        <div class="race-card-perks">
-                            <span class="race-tag-perk">💚 Cura 25% HP</span>
-                            <span class="race-tag-perk">☀️ Dano Sagrado</span>
-                            <span class="race-tag-perk">💥 Explosão em Área</span>
-                        </div>
-                    </div>
-
-                    <div class="race-card" id="race-card-morto" onclick="selectRace('morto')">
-                        <div class="race-card-header">
-                            <span class="race-card-icon">💀</span>
-                            <div class="race-card-title-group">
-                                <h3>Morto-vivo</h3>
-                                <span class="race-ability-name">🦴 Ossos Eternos</span>
-                            </div>
-                            <span class="race-cd-tag">⏱️ 11.0s Recarga</span>
-                        </div>
-                        <p class="race-card-desc"><strong>Chamado da Cripta:</strong> Ergue 3 esqueletos aliados do chão que lutam ao seu lado por 8s!</p>
-                        <div class="race-card-perks">
-                            <span class="race-tag-perk">🦴 3 Esqueletos</span>
-                            <span class="race-tag-perk">⚔️ Atacam Sozinhos</span>
-                            <span class="race-tag-perk">⏱️ Duração 8s</span>
+                            <span class="race-tag-perk">🛡️ Destrói Projéteis</span>
+                            <span class="race-tag-perk">🔋 Paralisia 1.6s</span>
+                            <span class="race-tag-perk">🌀 Desacelera Chefe</span>
                         </div>
                     </div>
                 </div>
@@ -345,57 +293,43 @@
                         <div class="class-special vampire-special">🦇 <strong>Frenesi:</strong> IMORTAL por 5s, ultrarrápido e aniquila quem aproximar!</div>
                     </div>
 
-                    <!-- NOVAS CLASSES -->
-                    <div class="class-card paladin-card" onclick="startGameWithClass('paladino')">
+                    <div class="class-card paladino-card" onclick="startGameWithClass('paladino')">
                         <div>
                             <div class="class-badge">⚜️</div>
-                            <h3 class="paladin-title">Paladino</h3>
+                            <h3 class="paladino-title">Paladino</h3>
                             <div class="class-stats">
-                                <div>❤️ HP: <strong>210</strong> | 💧 MP: <strong>70</strong></div>
-                                <div>⚔️ Dano: <strong>34</strong> | 🏃 Vel: <strong>3.0</strong></div>
-                                <div>🔨 Ataque: Martelo Sagrado (Área + Cura)</div>
+                                <div>❤️ HP: <strong>210</strong> | 💧 MP: <strong>80</strong></div>
+                                <div>⚔️ Dano: <strong>34</strong> | 🏃 Vel: <strong>3.1</strong></div>
+                                <div>🔨 Ataque: Martelo Sagrado (Cura ao acertar)</div>
                             </div>
                         </div>
-                        <div class="class-special paladin-special">✨ <strong>Julgamento Divino:</strong> Carga 100% cria aura sagrada: -35% dano, cura e fere inimigos por 8s!</div>
+                        <div class="class-special paladino-special">🛡️ <strong>Bastião Solar:</strong> 3 escudos orbitais por 8s que bloqueiam 40% de dano!</div>
                     </div>
 
-                    <div class="class-card necro-card" onclick="startGameWithClass('necromante')">
+                    <div class="class-card necromante-card" onclick="startGameWithClass('necromante')">
                         <div>
-                            <div class="class-badge">☠️</div>
-                            <h3 class="necro-title">Necromante</h3>
+                            <div class="class-badge">💀</div>
+                            <h3 class="necromante-title">Necromante</h3>
                             <div class="class-stats">
-                                <div>❤️ HP: <strong>100</strong> | 💧 MP: <strong>125</strong></div>
-                                <div>⚔️ Dano: <strong>48</strong> | 🏃 Vel: <strong>3.3</strong></div>
-                                <div>☠️ Ataque: Raio Necrótico (Invoca Esqueletos)</div>
+                                <div>❤️ HP: <strong>100</strong> | 💧 MP: <strong>120</strong></div>
+                                <div>⚔️ Dano: <strong>46</strong> | 🏃 Vel: <strong>3.3</strong></div>
+                                <div>🦴 Ataque: Lança Espectral Perfurante</div>
                             </div>
                         </div>
-                        <div class="class-special necro-special">🦴 <strong>Legião dos Mortos:</strong> Carga 100% invoca 5 esqueletos fortes por 12s!</div>
+                        <div class="class-special necromante-special">☠️ <strong>Legião:</strong> Invoca 3 Cavaleiros Esqueletos + explosão sombria!</div>
                     </div>
 
-                    <div class="class-card monk-card" onclick="startGameWithClass('monge')">
+                    <div class="class-card samurai-card" onclick="startGameWithClass('samurai')">
                         <div>
-                            <div class="class-badge">🥋</div>
-                            <h3 class="monk-title">Monge</h3>
+                            <div class="class-badge">⚔️</div>
+                            <h3 class="samurai-title">Samurai</h3>
                             <div class="class-stats">
-                                <div>❤️ HP: <strong>135</strong> | 💧 MP: <strong>90</strong></div>
-                                <div>⚔️ Dano: <strong>20</strong> | 🏃 Vel: <strong>4.6</strong></div>
-                                <div>👊 Ataque: Socos Rápidos (4º golpe = Finalizador)</div>
+                                <div>❤️ HP: <strong>130</strong> | 💧 MP: <strong>75</strong></div>
+                                <div>⚔️ Dano: <strong>42</strong> | 🏃 Vel: <strong>4.5</strong></div>
+                                <div>🌪️ Ataque: Corte Iaijutsu + Onda de Vento</div>
                             </div>
                         </div>
-                        <div class="class-special monk-special">🌀 <strong>Rajada de Ki:</strong> Carga 100% libera socos de energia em área por 8s!</div>
-                    </div>
-
-                    <div class="class-card berserk-card" onclick="startGameWithClass('berserker')">
-                        <div>
-                            <div class="class-badge">🪓</div>
-                            <h3 class="berserk-title">Berserker</h3>
-                            <div class="class-stats">
-                                <div>❤️ HP: <strong>170</strong> | 💧 MP: <strong>50</strong></div>
-                                <div>⚔️ Dano: <strong>44</strong> | 🏃 Vel: <strong>3.6</strong></div>
-                                <div>🪓 Ataque: Machado Brutal (Mais forte com pouca vida)</div>
-                            </div>
-                        </div>
-                        <div class="class-special berserk-special">🩸 <strong>Fúria Sangrenta:</strong> Carga 100% (também carrega ao apanhar): +60% dano, rouba vida e corre mais por 8s!</div>
+                        <div class="class-special samurai-special">🐉 <strong>Dragão:</strong> Ondas cortantes triplas e velocidade extrema por 6s!</div>
                     </div>
                 </div>
 
@@ -487,7 +421,7 @@
                         <p>&bull; 💨 <strong>Dash (Esquiva):</strong> Botão Dash ou [Shift] / Clique Direito</p>
                         <p>&bull; ⚡ <strong>Especial de Classe:</strong> Botão Especial ou Tecla [E] (ao atingir 100% de carga)</p>
                         <p>&bull; 🌟 <strong>Habilidade Racial Única:</strong> Botão Raça no Mobile ou Tecla [Q] / [R] no Teclado:</p>
-
+                        
                         <div class="guide-races-list">
                             <div class="guide-race-item">
                                 <span class="guide-race-name">🧑 Humano — Contra-ataque (CD: 5.5s):</span>
@@ -506,23 +440,16 @@
                                 <span>Abre rachaduras incandescentes no solo. Após 1.1s de aviso telegrafado, a fenda explode em chamas, causando dano massivo em área e interrompendo ações inimigas.</span>
                             </div>
                             <div class="guide-race-item">
-                                <span class="guide-race-name">⛏️ Anão — Pele de Pedra (CD: 9.0s):</span>
-                                <span>Pisa o chão causando dano em área e fica com -60% de dano recebido por 3.5s.</span>
+                                <span class="guide-race-name">😇 Celestial — Julgamento Divino (CD: 7.0s):</span>
+                                <span>Invoca um pilar de luz dos céus sobre o inimigo mais próximo, causando alto dano sagrado em área, atordoando sobreviventes e restaurando 15% do HP máximo.</span>
                             </div>
                             <div class="guide-race-item">
-                                <span class="guide-race-name">👹 Orc — Fúria Selvagem (CD: 10.0s):</span>
-                                <span>Por 5s ganha +40% de dano, +35% de velocidade de ataque e +20% de velocidade de movimento.</span>
-                            </div>
-                            <div class="guide-race-item">
-                                <span class="guide-race-name">👼 Anjo — Luz Divina (CD: 8.5s):</span>
-                                <span>Explosão sagrada que causa dano aos inimigos próximos e cura 25% da vida máxima.</span>
-                            </div>
-                            <div class="guide-race-item">
-                                <span class="guide-race-name">💀 Morto-vivo — Ossos Eternos (CD: 11.0s):</span>
-                                <span>Invoca 3 esqueletos aliados que atacam os monstros por 8s.</span>
+                                <span class="guide-race-name">🤖 Ciborgue — Pulso EMP (CD: 6.5s):</span>
+                                <span>Libera uma descarga eletromagnética de 360° que destrói projéteis do chefão, causa dano elétrico e paralisa monstros próximos por 1.6s.</span>
                             </div>
                         </div>
 
+                        <p>&bull; 🎬 <strong>Cutscenes de Ataque:</strong> Especiais de classe, habilidades raciais e golpes decisivos ativam cutscenes cinemáticas com câmera lenta (podem ser alternadas no menu).</p>
                         <p>&bull; 🌊 <strong>Onda de 50 Monstros:</strong> Elimine todos os 50 monstros e derrote o Chefão para escolher cartas de poder!</p>
                     </div>
                     <button class="btn-action" onclick="hideControlsModal()">Entendido!</button>
@@ -538,6 +465,7 @@
                     <div class="modal-buttons">
                         <button class="btn-action" onclick="togglePauseGame()">▶️ Continuar</button>
                         <button class="btn-action secondary" id="pause-audio-btn" onclick="toggleAudio()">🔊 Som: ON</button>
+                        <button class="btn-action secondary" id="pause-cutscenes-btn" onclick="toggleCutscenes()">🎬 Cutscenes: ON</button>
                         <button class="btn-action secondary" id="pause-fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
                         <button class="btn-action secondary" onclick="goToLobbyFromGame()">🏠 Sair para Lobby</button>
                     </div>
@@ -642,7 +570,7 @@
                         <div id="joystick-stick" class="joystick-stick"></div>
                     </div>
                 </div>
-
+                
                 <div class="action-buttons-zone">
                     <button id="btn-racial" class="mobile-btn btn-racial" aria-label="Habilidade Racial" title="Habilidade Racial (Q/R)">
                         <span class="btn-icon" id="mobile-racial-icon">🛡️</span>
@@ -662,6 +590,21 @@
                         <span class="btn-label">Atacar</span>
                     </button>
                 </div>
+            </div>
+
+            <!-- CUTSCENE CINEMÁTICA DE ATAQUE -->
+            <div id="attack-cutscene-overlay" class="attack-cutscene-overlay hidden" aria-hidden="true">
+                <div class="cutscene-bar cutscene-bar-top"></div>
+                <div class="cutscene-speedlines"></div>
+                <div class="cutscene-banner" id="cutscene-banner">
+                    <div class="cutscene-emblem" id="cutscene-icon">⚔️</div>
+                    <div class="cutscene-text-group">
+                        <span class="cutscene-tag" id="cutscene-tag">TÉCNICA SUPREMA</span>
+                        <div class="cutscene-title" id="cutscene-title">GOLPE FINAL!</div>
+                        <div class="cutscene-subtitle" id="cutscene-subtitle">Poder máximo liberado</div>
+                    </div>
+                </div>
+                <div class="cutscene-bar cutscene-bar-bottom"></div>
             </div>
 
             <div id="toast-notification" class="toast-notification hidden" role="status" aria-live="polite"></div>
